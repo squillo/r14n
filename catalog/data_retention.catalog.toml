@@ -73,6 +73,11 @@ kind = "obligation"
 title = "Contact-audit retention enforced"
 description = "The contact-audit record set is held under an enforced retention bound and pruned when it lapses. The bound's length lives in the enforcing layer's configuration; this control asserts it was consulted and applied, and deliberately encodes no duration."
 
+[control.invitation_recipient_retention_enforced]
+kind = "obligation"
+title = "Invitation-recipient retention enforced"
+description = "An address typed for a person who is not yet a user, held for the life of an invitation, is held under an enforced retention bound and redacted or purged when the invitation has ended and the bound lapses. The bound's length lives in the enforcing layer's configuration; this control asserts it was consulted and applied, and deliberately encodes no duration. Declared in its own key rather than under `contacts_audit_retention_enforced`, which names a different record set. Whether any pack's `[legally_required]` floor carries it is a counsel-gated pack decision; the catalog says only that the key exists."
+
 [control.usage_analytics_opt_in]
 kind = "obligation"
 title = "Usage analytics opt-in held (DEPRECATED — moved to analytics_consent)"

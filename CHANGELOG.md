@@ -12,6 +12,24 @@ History banner in the spec for normative changes), rather than forking a version
 
 ## [0.1.0-draft]
 
+### Added (revision 2026-12-04 — a retention key for an invitation's recipient)
+
+- **`data_retention` gains `invitation_recipient_retention_enforced`** (obligation; the catalog now
+  declares four keys, two of them deprecated). An address typed for a person who is not yet a user
+  is held for the life of an invitation; the key asserts that a retention bound on it was consulted
+  and applied after the invitation ended. Like every key in this domain it encodes no duration: the
+  window is the enforcing layer's configuration. It is its own key rather than a reuse of
+  `contacts_audit_retention_enforced`, which names a different record set, and receipts must say
+  which record set was bounded. Additive (invariant 10); no pack ships with it, and whether any
+  floor carries it is a counsel-gated pack decision.
+
+### Changed (revision 2026-12-04 — the commit-message scan skips one known-dead commit)
+
+- The `sanitization` job's commit-message scan skips exactly one commit already in `main`, by full
+  SHA, and names it in a notice on every run; every other message is still scanned over full
+  history. `tools/tests/ci_gate_exemptions.rs` pins the list at one entry. No catalog, schema,
+  spec text, resolver behaviour or pack changes.
+
 ### Added (revision 2026-11-08 — a closed data-class vocabulary and a closed-set prop for `snapp_compliance`)
 
 - **A closed data-class vocabulary** (`data_classes`): nine kinds of data a Snapp may declare it
