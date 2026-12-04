@@ -186,7 +186,9 @@ There is **no rustfmt gate** — the tree follows a documented hand-rolled house
    outside tool or vendor name anywhere, in the trailer or the prose. The sign-off (DCO) is
    separate and required. A trailer is how a forge decides who appears on this project's public
    contributor list, so a vendor credited there becomes a contributor to a standards project.
-   CI checks every commit message over full history.
+   CI checks every commit message over full history, with one exception: a single commit already
+   in `main`, skipped by full SHA and named in a notice on every run (`.github/workflows/gates.yml`,
+   pinned by `tools/tests/ci_gate_exemptions.rs`). Never add a second one to quiet a red run.
 9. **DCO on every commit** (`git commit -s`), and the `resolver` crate stays dependency-lean:
    `serde` + `serde_json` + `toml` + `std`, nothing else.
 10. **Additive by default.** The Control Catalog grows; renames and removals are deprecations,

@@ -76,15 +76,31 @@ jobs:
       # A tag or any other ref that still points at a pre-rewrite commit keeps
       # that whole lineage reachable, so this runs over FULL history on push
       # (fetch-depth: 0 above), not just the tip.
+      #
+      # KNOWN-DEAD SHAs. A check that can never pass is a check nobody reads, and
+      # it would hide the next real failure behind a permanent red. Exactly one
+      # commit in this history carries a message that names an outside tool; it
+      # is in `main`, and `main` is never force-pushed, so it cannot be removed.
+      # It is skipped BY FULL SHA (never by pattern), and every run prints a
+      # notice naming it, so the residue stays visible. Every other message is
+      # still scanned over full history. `tools/tests/ci_gate_exemptions.rs`
+      # pins this list at exactly one full-length SHA: growing it is a reviewed
+      # edit to that test, never a quiet one-line change here.
       - name: commit-message attribution is Squillo's own
         run: |
           set +e
+          known_dead="a7812b642f75f8a70ed0b7b347b6969b3d759541"
           range="$(git rev-list --max-parents=0 HEAD | tail -1)..HEAD"
           if [ -n "${{ github.event.pull_request.base.sha }}" ]; then
             range="${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
           fi
           bad=0
           for sha in $(git rev-list --no-merges "$range"); do
+            case " $known_dead " in
+              *" $sha "*)
+                echo "::notice::commit $sha is KNOWN-DEAD: its message names an outside tool and it cannot be removed from main's history. Skipped by full SHA; every other message is still scanned."
+                continue ;;
+            esac
             msg="$(git log -1 --format='%B' "$sha")"
             # Co-author lines naming anyone other than Squillo Code. Captured
             # into a variable first, deliberately: an inverted grep on EMPTY

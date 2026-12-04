@@ -45,7 +45,8 @@ Never an outside tool or vendor — not in the trailer, not in the message prose
 files. A trailer is how a forge decides who appears on this project's public contributor list, so
 one added out of habit silently attaches a third party to a standards project's provenance;
 accountability for a change belongs to the party that can answer for it. CI checks every commit
-message, over full history.
+message, over full history (one commit already in `main` is skipped by full SHA and named in a
+notice on every run; see `AGENTS.md`).
 
 ## License in = license out
 
