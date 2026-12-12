@@ -12,6 +12,17 @@ History banner in the spec for normative changes), rather than forking a version
 
 ## [0.1.0-draft]
 
+### Added (revision 2026-12-12 — a retention key for an unproven contact point)
+
+- **`data_retention` gains `pending_contact_point_retention_enforced`** (obligation; the catalog now
+  declares five keys, two of them deprecated). An address a person added as their own contact point
+  and never proved is held while pending; the key asserts that a retention bound on it was consulted
+  and applied. Like every key in this domain it encodes no duration: the window is the enforcing
+  layer's configuration. It is its own key because the two existing retention keys name different
+  record sets, and receipts must say which one was bounded. A proven contact point is not covered.
+  Additive (invariant 10); no pack ships with it, and whether any floor carries it is a
+  counsel-gated pack decision.
+
 ### Added (revision 2026-12-04 — a retention key for an invitation's recipient)
 
 - **`data_retention` gains `invitation_recipient_retention_enforced`** (obligation; the catalog now
