@@ -12,6 +12,15 @@ History banner in the spec for normative changes), rather than forking a version
 
 ## [0.1.0-draft]
 
+### Added (revision 2026-12-13 — a retention key for a superseded profile statement)
+
+- **`data_retention` gains `superseded_profile_statement_retention_enforced`** (obligation; the
+  catalog now declares six keys, two of them deprecated). An earlier display name or avatar
+  reference is kept after a later statement replaces it; the key asserts that a retention bound on
+  that old value was consulted and applied. No duration is encoded. Erasure on request or on
+  account removal is not covered, and neither is a copy held in a backup. Additive (invariant 10);
+  no pack ships with it, and whether any floor carries it is a counsel-gated pack decision.
+
 ### Added (revision 2026-12-12 — a retention key for an unproven contact point)
 
 - **`data_retention` gains `pending_contact_point_retention_enforced`** (obligation; the catalog now
