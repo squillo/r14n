@@ -58,7 +58,15 @@ const SHIPPED_PACK_CONTROLS: [(&str, &[&str]); 5] = [
   ),
   (
     "contact_import",
-    &["contact_pii_consent", "explicit_opt_in", "data_minimization", "residency_check"],
+    &[
+      "contact_pii_consent",
+      "explicit_opt_in",
+      "data_minimization",
+      "residency_check",
+      // Added 2026-12-21, ahead of any pack: a person found by others only after their own
+      // opt-in. No draft pack names it yet.
+      "discoverability_opt_in",
+    ],
   ),
   (
     "diagnostics_upload",
@@ -119,8 +127,9 @@ fn catalog(domain: &str) -> (::std::string::String, ::toml::Value) {
 /// Why: each catalog declares the vocabulary for packs that already exist in the consuming
 /// application. If a catalog drops a key a draft pack names, that pack ships an undeclared
 /// vocabulary (invariant 11); if it invents one no pack names, the vocabulary has drifted from its
-/// users. The set is pinned in BOTH directions. `training_data_capture` is the one domain that adds a
-/// key no draft pack names yet (`recipient_disclosed`, with the locality axis), and the table says so.
+/// users. The set is pinned in BOTH directions. Two domains carry a key no draft pack names yet:
+/// `training_data_capture` (`recipient_disclosed`, with the locality axis) and `contact_import`
+/// (`discoverability_opt_in`, added ahead of its pack), and the table says so beside each.
 #[test]
 fn each_new_catalog_declares_exactly_the_control_keys_the_shipped_packs_name() {
   for (domain, expected) in SHIPPED_PACK_CONTROLS {
