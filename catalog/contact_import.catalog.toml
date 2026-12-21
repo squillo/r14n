@@ -29,8 +29,8 @@
 # two spellings for two domain-scoped controls. A control key is long-lived audit
 # evidence and is domain-scoped (spec §2), so neither is renamed to match the other.
 #
-# All four are obligations: each names a state the enforcing gate must bring about
-# before the import proceeds.
+# All five are obligations: each names a state the enforcing gate must bring about
+# before the import (or, for `discoverability_opt_in`, the discovery) proceeds.
 
 [domain]
 name = "contact_import"
@@ -52,6 +52,11 @@ description = "The import proceeds only on an affirmative opt-in. Silence, a pre
 kind = "obligation"
 title = "Only needed contact fields imported"
 description = "The import takes only the contact fields it needs and drops the rest rather than storing them. The set of needed fields belongs to the enforcing layer; the control asserts it was applied."
+
+[control.discoverability_opt_in]
+kind = "obligation"
+title = "Discoverability only on the person's opt-in"
+description = "A person can be found by others through an identifier they gave only after they affirmatively opted in to being found. Silence, a pre-selected default or continued use is not an opt-in, and without one the person is not findable. It is a separate key from `explicit_opt_in` because that one is about the importing user's own import, while this one is about the person who is looked up. How an identifier is matched belongs to the enforcing layer; the control asserts the opt-in was held."
 
 [control.residency_check]
 kind = "obligation"

@@ -12,6 +12,21 @@ History banner in the spec for normative changes), rather than forking a version
 
 ## [0.1.0-draft]
 
+### Added (revision 2026-12-21 — a discovery opt-in key and a support-ticket retention key)
+
+- **`contact_import` gains `discoverability_opt_in`** (obligation; the catalog now declares five
+  keys). A person is findable by others through an identifier they gave only after an affirmative
+  opt-in, and not otherwise. It is separate from `explicit_opt_in`, which is the importing user's
+  own opt-in to an import. How an identifier is matched is the enforcing layer's; the key asserts
+  the opt-in was held.
+- **`data_retention` gains `support_ticket_text_retention_enforced`** (obligation; the catalog now
+  declares seven keys, two of them deprecated). The free text of a support request (title and
+  summary) is held under an enforced retention bound and deleted when it lapses. No duration is
+  encoded, and an upload to a third party remains the `diagnostics_upload` domain's. Erasure on
+  request is not covered, and neither is a copy held in a backup.
+- Both are additive (invariant 10). No pack ships with either, and whether any floor carries them
+  is a counsel-gated pack decision.
+
 ### Added (revision 2026-12-13 — a retention key for a superseded profile statement)
 
 - **`data_retention` gains `superseded_profile_statement_retention_enforced`** (obligation; the
