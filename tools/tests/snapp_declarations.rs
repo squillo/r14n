@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Snapp-declaration tests, catalog side — the five Control Catalogs that shipped without one, the
+//! Snapp-declaration tests, catalog side — the six Control Catalogs that shipped without one, the
 //! training-data locality axis, and the two install-time decisions that `docs/framework-links.md`
 //! section 7.3 records. Asserted against the committed catalogs and the committed page, never against
 //! a compiler: N Lang is proprietary and this repository's CI runs on public runners, so a gate here
@@ -33,20 +33,25 @@
 //!   retired: `LOCALITY_TOKENS` names the new spelling, and the header test now refuses the retired one
 //!   as a negative needle, assembled with `concat!` so that this file does not itself spell it. The test
 //!   name is unchanged.
+//! - 2026-12-25: a sixth catalog, `snapp_egress`, joins both tables in last position. It has no
+//!   shipped pack yet; the consuming application's draft names its one obligation,
+//!   `snapp_http_egress_denied`. Its file lands with the resolver's egress controls, so until then the
+//!   cells that read every new catalog are red by design.
 
 mod common;
 
 /// The domains whose catalogs this change adds.
-const NEW_CATALOG_DOMAINS: [&str; 5] = [
+const NEW_CATALOG_DOMAINS: [&str; 6] = [
   "ai_disclosure",
   "contact_import",
   "diagnostics_upload",
   "export_control",
   "training_data_capture",
+  "snapp_egress",
 ];
 
 /// Domain to the control keys the consuming application's draft packs name (union across profiles).
-const SHIPPED_PACK_CONTROLS: [(&str, &[&str]); 5] = [
+const SHIPPED_PACK_CONTROLS: [(&str, &[&str]); 6] = [
   (
     "ai_disclosure",
     &[
@@ -90,6 +95,8 @@ const SHIPPED_PACK_CONTROLS: [(&str, &[&str]); 5] = [
       "recipient_disclosed",
     ],
   ),
+  // No shipped pack yet; the consuming application's draft names it.
+  ("snapp_egress", &["snapp_http_egress_denied"]),
 ];
 
 /// The two keys the consuming gate reads with INVERTED polarity: acted on only when a governing pack
@@ -122,7 +129,7 @@ fn catalog(domain: &str) -> (::std::string::String, ::toml::Value) {
   (raw, parsed)
 }
 
-// ── The five catalogs ───────────────────────────────────────────────────────────────────────
+// ── The six catalogs ────────────────────────────────────────────────────────────────────────
 
 /// Why: each catalog declares the vocabulary for packs that already exist in the consuming
 /// application. If a catalog drops a key a draft pack names, that pack ships an undeclared
@@ -179,7 +186,7 @@ fn the_two_inverted_polarity_keys_carry_the_polarity_warning() {
 }
 
 /// Why: the published catalog schema is the contract every catalog is validated against in CI. The
-/// five new files must satisfy it, with the same validator `schema_conformance` uses.
+/// six new files must satisfy it, with the same validator `schema_conformance` uses.
 #[test]
 fn each_new_catalog_validates_against_the_published_catalog_schema() {
   let validator = common::validator("schema/catalog.schema.json");

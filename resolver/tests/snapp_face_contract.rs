@@ -49,6 +49,9 @@
 //!   a pack and declared by no catalog, hidden until the pack's `prohibited` field was
 //!   written in its typed shape; the header's earlier "control keys are opaque" was wrong.
 //! - 2026-11-08: the bundles were re-emitted as `@com::squillo/r14n` and `@com::squillo/r14n_baselines` 0.1.0, so the files are `snapp/r14n@0.1.0.json` and `snapp/r14n_baselines@0.1.0.json`; this file's paths follow.
+//! - 2026-12-25: the typed catalog reader (`ControlKind`, `ControlDecl`, `DomainDecl`, `Catalog`,
+//!   `catalog_of`) moved to `tests/common/mod.rs`, verbatim but for `pub` and a `&str` domain,
+//!   because `control_vocabulary.rs` reads catalogs too; this file reads them through `common`.
 
 #![allow(dead_code)]
 
@@ -396,62 +399,6 @@ fn an_empty_control_key_is_refused() {
   ::std::assert!(::serde_json::from_value::<ControlKey>(::serde_json::json!("")).is_err());
 }
 
-/// Schema `catalog.schema.json`: `kind` is REQUIRED and closed. It is required, not
-/// defaulted, on purpose: a loader that defaults a missing kind turns an omission into an
-/// assertion nobody wrote.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ::serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum ControlKind {
-  Permit,
-  Obligation,
-  Prohibition,
-}
-
-/// One declared control. Every field the schema allows is named, so an unknown one is
-/// refused (the schema sets `additionalProperties: false`). The facets this file never
-/// reads are carried as `toml::Value` so their PRESENCE is typed without restating them.
-#[derive(Debug, ::serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ControlDecl {
-  kind: ControlKind,
-  title: ::std::string::String,
-  description: ::std::option::Option<::std::string::String>,
-  trigger: ::std::option::Option<::std::string::String>,
-  mechanism: ::std::option::Option<::std::string::String>,
-  deprecated: ::std::option::Option<::toml::Value>,
-  superseded_by: ::std::option::Option<::toml::Value>,
-  attestation_mode: ::std::option::Option<::toml::Value>,
-  frameworks: ::std::option::Option<::toml::Value>,
-  legal_basis_hint: ::std::option::Option<::toml::Value>,
-  subject_rights: ::std::option::Option<::toml::Value>,
-  verified_by: ::std::option::Option<::toml::Value>,
-}
-
-#[derive(Debug, ::serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct DomainDecl {
-  name: ::std::string::String,
-  description: ::std::option::Option<::std::string::String>,
-}
-
-#[derive(Debug, ::serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Catalog {
-  domain: DomainDecl,
-  control: ::std::collections::BTreeMap<::std::string::String, ControlDecl>,
-}
-
-fn catalog_of(domain: &PackId) -> Catalog {
-  let p = common::repo_root()
-    .join("catalog")
-    .join(::std::format!("{}.catalog.toml", domain.0));
-  let raw = ::std::fs::read_to_string(&p).unwrap_or_else(|e| {
-    ::std::panic!("a pack's domain needs a catalog, read {}: {e}", p.display())
-  });
-  ::toml::from_str(&raw)
-    .unwrap_or_else(|e| ::std::panic!("{} does not meet the catalog contract: {e}", p.display()))
-}
-
 /// Every control key a pack names, in any table, by the table that names it.
 fn required_keys(pack: &PolicyPackFace) -> ::std::vec::Vec<&ControlKey> {
   pack
@@ -478,7 +425,7 @@ fn prohibited_keys(pack: &PolicyPackFace) -> ::std::vec::Vec<&ControlKey> {
 fn every_pack_names_only_controls_its_own_domain_catalog_declares() {
   let face = shipped_face();
   for (name, pack) in &face.packs {
-    let catalog = catalog_of(&pack.id);
+    let catalog = common::catalog_of(&pack.id.0);
     ::std::assert_eq!(
       catalog.domain.name,
       pack.id.0,
@@ -503,12 +450,12 @@ fn a_prohibited_key_is_a_prohibition_and_a_required_key_never_is() {
   // prohibition is a pack forbidding something its catalog calls an obligation.
   let face = shipped_face();
   for (name, pack) in &face.packs {
-    let catalog = catalog_of(&pack.id);
+    let catalog = common::catalog_of(&pack.id.0);
     for control in prohibited_keys(pack) {
       let kind = catalog.control.get(&control.0).map(|c| c.kind);
       ::std::assert_eq!(
         kind,
-        ::std::option::Option::Some(ControlKind::Prohibition),
+        ::std::option::Option::Some(common::ControlKind::Prohibition),
         "{name}: {control:?}"
       );
     }
@@ -516,7 +463,7 @@ fn a_prohibited_key_is_a_prohibition_and_a_required_key_never_is() {
       let kind = catalog.control.get(&control.0).map(|c| c.kind);
       ::std::assert_ne!(
         kind,
-        ::std::option::Option::Some(ControlKind::Prohibition),
+        ::std::option::Option::Some(common::ControlKind::Prohibition),
         "{name}: {control:?}"
       );
     }
@@ -532,12 +479,12 @@ fn the_photo_library_catalog_declares_the_full_library_prohibition() {
     .packs
     .get("photo_library_minimal")
     .expect("the photo_library_minimal pack");
-  let declared = catalog_of(&pack.id);
+  let declared = common::catalog_of(&pack.id.0);
   let control = declared
     .control
     .get("full_library_access")
     .expect("declared by its own catalog");
-  ::std::assert_eq!(control.kind, ControlKind::Prohibition);
+  ::std::assert_eq!(control.kind, common::ControlKind::Prohibition);
 }
 
 /// Why: the catalog schema requires `kind` and says it is required rather than defaulted on purpose: a
@@ -545,14 +492,14 @@ fn the_photo_library_catalog_declares_the_full_library_prohibition() {
 #[test]
 fn a_catalog_control_without_a_kind_is_refused_not_defaulted() {
   let raw = "[domain]\nname = \"d\"\n[control.k]\ntitle = \"t\"\n";
-  ::std::assert!(::toml::from_str::<Catalog>(raw).is_err());
+  ::std::assert!(::toml::from_str::<common::Catalog>(raw).is_err());
 }
 
 /// Why: `kind` is the closed set permit, obligation, prohibition; any other token is an error.
 #[test]
 fn a_catalog_control_with_an_unknown_kind_is_refused() {
   let raw = "[domain]\nname = \"d\"\n[control.k]\nkind = \"mandate\"\ntitle = \"t\"\n";
-  ::std::assert!(::toml::from_str::<Catalog>(raw).is_err());
+  ::std::assert!(::toml::from_str::<common::Catalog>(raw).is_err());
 }
 
 /// Why: the catalog schema sets additional properties to false; a misspelled facet must fail, not vanish.
@@ -560,7 +507,7 @@ fn a_catalog_control_with_an_unknown_kind_is_refused() {
 fn a_catalog_refuses_a_field_the_schema_does_not_allow() {
   let raw =
     "[domain]\nname = \"d\"\n[control.k]\nkind = \"obligation\"\ntitle = \"t\"\nkinds = \"x\"\n";
-  ::std::assert!(::toml::from_str::<Catalog>(raw).is_err());
+  ::std::assert!(::toml::from_str::<common::Catalog>(raw).is_err());
 }
 
 /// Why: catalogs are data other code trusts. Every shipped one must meet the schema's required and
@@ -579,7 +526,7 @@ fn every_shipped_catalog_meets_the_catalog_contract() {
       continue;
     }
     let raw = ::std::fs::read_to_string(&path).expect("a readable catalog");
-    let catalog: Catalog = ::toml::from_str(&raw).unwrap_or_else(|e| {
+    let catalog: common::Catalog = ::toml::from_str(&raw).unwrap_or_else(|e| {
       ::std::panic!("{} does not meet the catalog contract: {e}", path.display())
     });
     ::std::assert!(
