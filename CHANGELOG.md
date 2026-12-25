@@ -12,6 +12,74 @@ History banner in the spec for normative changes), rather than forking a version
 
 ## [0.1.0-draft]
 
+### Added (revision 2026-12-25 — the merged gate: a counsel gate, a typed control vocabulary, the `snapp_egress` catalog, and the surface a diverged copy of the engine depended on)
+
+- **A new catalog, `snapp_egress`**, declaring one key, `snapp_http_egress_denied` (obligation). It
+  asks whether an application's outbound HTTP request may leave. The egress is refused while the
+  key is required, and a pack row that leaves it out of a subject's controls grants that subject.
+  Its kind is obligation, not prohibition, because the schema never lets a prohibition be required.
+  The catalog declares keys only: subjects, postures and severities live in packs (spec §2). No pack
+  ships with it. Whether any floor carries it is a counsel-gated pack decision.
+- **The counsel gate** (`CounselGatedRegulatoryPolicyAdapter`, `RegulatoryEnforcementMode`,
+  `CLEARED_REVIEW_STATUSES`). A decorator over any port lets a loaded pack govern only when it is
+  counsel-cleared. Cleared means one of two things: the pack's own `[meta.legal_review] status` is
+  `approved` or `not_required`, or its provenance is verified (spec §6), meaning a checked
+  signature under a key the reviewer directory trusts on the decision date. Any other pack is
+  withheld to the fail-closed floor with a `<counsel-gated:…>` source. A decision that already fell
+  back passes through unchanged. The mode is a value the composition root passes in; the resolver
+  reads no environment and no settings.
+- **A typed control vocabulary** (`contact_import_controls`, `snapp_egress_controls`). Each domain
+  whose catalog this repository publishes gets one module of consts, and each module's `CONTROLS`
+  is pinned to exactly its catalog's keys, in both directions. For `snapp_egress`, a GET asks under
+  `snapp_http`, and POST, PUT, DELETE and PATCH each ask under their own subject.
+- **The surface an embedding of the engine depended on**, from a second, diverged copy of the
+  engine that is now absorbed. Where that copy's line won, the resolver gains it:
+  - serde on `ControlKey` (the bare key), `Strictness` (`snake_case`, the word `as_str` returns)
+    and `RegulatoryProfile` (the bare name);
+  - the default posture layer: `RegulatoryProfile::DEFAULT_LAYER_ALIAS` (`"default"`) and
+    `DEFAULT_LAYER_PROFILE` (`"minimal"`), `default_layer`, `default_layer_alias`,
+    `is_default_layer_alias`, and `resolve_default_layer_profile` / `resolve_default_layer_pack`;
+  - `UNRESOLVED_JURISDICTION` (`"unknown"`), one spelling for an unattributed jurisdiction;
+  - `RegulatoryQuery::new` (the five facts) and `Default` for the query. The query gains no field,
+    and in particular no scope;
+  - six provenance fields, `org_id`, `vault_id`, `jurisdiction_resolved`, `advisory_only`,
+    `effective_from` and `effective_until`, and `Default` for the provenance. A pack's
+    `[meta] advisory_only` and its effective-date envelope now travel into the decision's
+    provenance. The resolver fills no scope and no resolved jurisdiction, and every decision that
+    read no pack carries `None` or `false`;
+  - `ControlDecision::permit`, the plain permit an embedding's own adapters build;
+  - one opaque `Debug` for the port as a trait object (`<dyn RegulatoryPolicyPort>`).
+- Where this resolver's own line won, it is pinned and unchanged. A child pack does not inherit its
+  parent's review (spec §4.3). There is one verification axis, `provenance_verified`, and no bare
+  "a signature was checked" bit.
+- No decision moves: every existing required set, prohibited set, verdict and source is unchanged,
+  and the receipts are byte-identical. The resolver keeps its dependency list (serde, serde_json,
+  toml, std).
+- **Process.** This revision adds a catalog, which `GOVERNANCE.md` makes RFC territory. The RFC issue
+  is [#6](https://github.com/squillo/r14n/issues/6), opened on 2026-12-25 before this revision reached
+  `main`. It reaches `main` only through a reviewed pull request.
+
+### Tests (revision 2026-12-25)
+
+- New `resolver/tests/counsel_gate.rs` (8 cells), against the real TOML adapter. A draft pack the
+  bare adapter governs is withheld through the gate. Only `approved` and `not_required` clear a pack
+  by status. A verified, trusted signature clears a draft pack. A checked signature under an unknown,
+  revoked or expired key, with no directory, or with no decision date never clears it. An unreviewed
+  child of an approved, signed parent is withheld. A fallback passes through unchanged. Only the exact
+  word selects the beta mode. And no source under `resolver/src` reads the environment.
+- New `resolver/tests/merge_unions.rs` (9 cells), one per absorbed line, each through the public crate
+  surface.
+- New `resolver/tests/control_vocabulary.rs` (4 cells). Two pin the consts to their catalogs, both
+  directions. One pins each method to its own subject. One shows that a pack granting only GET
+  refuses every other method.
+- New `resolver/tests/decision_date.rs` (2 cells). It pins that without a decision date an unreadable
+  envelope is not read and no key is trusted.
+- The typed catalog reader moves from `resolver/tests/snapp_face_contract.rs` into
+  `resolver/tests/common/mod.rs`, so the two files that read catalogs share one reader.
+- `tools/tests/snapp_declarations.rs` gains `snapp_egress` as its sixth catalog, so its exact-keys,
+  kind and published-schema cells cover it.
+- Every cell names the one-line mutant that must turn it red.
+
 ### Added (revision 2026-12-21 — a discovery opt-in key and a support-ticket retention key)
 
 - **`contact_import` gains `discoverability_opt_in`** (obligation; the catalog now declares five

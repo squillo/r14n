@@ -38,6 +38,12 @@
 //! they are not required by RLPS and may be relaxed in future resolver revisions.
 //!
 //! Revision History
+//! - 2026-12-25: the absorbed copy's winning lines join the crate (serde on
+//!   `ControlKey`, `Strictness` and `RegulatoryProfile`; the default layer;
+//!   `RegulatoryQuery::new`; the provenance union fields; `ControlDecision::permit`;
+//!   `Debug` for the port; the counsel gate; the typed control vocabulary). Its
+//!   losing lines (the inherited review, the bare signature bit) are named in the
+//!   cells that refuse them.
 //! - 2026-08-23: + `InMemoryRegulatoryPolicyAdapter` and the shared
 //!   `decide_from_pack_text` pipeline (fs adapter refactored onto it, behavior
 //!   unchanged) — the transport for filesystem-less hosts (wasm/Python bindings).
@@ -61,22 +67,71 @@
 /// ISO/IEC TS 27560 + W3C DPV decision-receipt serialization (spec §8).
 pub mod receipt;
 pub mod wire;
+mod counsel_gate;
+mod vocabulary;
+
+pub use counsel_gate::{
+  CounselGatedRegulatoryPolicyAdapter, RegulatoryEnforcementMode, CLEARED_REVIEW_STATUSES,
+};
+pub use vocabulary::{contact_import_controls, snapp_egress_controls};
 
 // ── Value types ──────────────────────────────────────────────────────────────
 
 /// A named regulatory profile — the "which policy pack" selector (e.g.
 /// `"aggressive"`, `"us_all_party"`, `"eu_gdpr"`, `"minimal"`). Mirrors an i18n
 /// language tag.
+///
+/// `Default` is the empty profile, so a query and a provenance can derive `Default` too.
+/// Serialized as the bare profile name.
 #[derive(
   ::std::clone::Clone,
   ::std::fmt::Debug,
   ::std::cmp::PartialEq,
   ::std::cmp::Eq,
   ::std::hash::Hash,
+  ::std::default::Default,
+  ::serde::Serialize,
+  ::serde::Deserialize,
 )]
 pub struct RegulatoryProfile(pub ::std::string::String);
 
+impl RegulatoryProfile {
+  /// The ALIAS a caller asks for when it wants the default posture layer. It is deliberately not
+  /// a pack directory: it names a layer, not a pack, and [`resolve_default_layer_profile`]
+  /// resolves it at query time to whichever pack the layer is configured to, so no caller has
+  /// to know which, and no `default/` pack directory ever duplicates a pack that already exists.
+  pub const DEFAULT_LAYER_ALIAS: &'static str = "default";
+
+  /// The pack the default layer resolves to when nothing tightens it: the floor, never the
+  /// ceiling. Under `minimal` only `legally_required` binds (spec §3).
+  pub const DEFAULT_LAYER_PROFILE: &'static str = "minimal";
+
+  /// The shipped default-layer pack as a value.
+  pub fn default_layer() -> Self {
+    Self(::std::string::String::from(Self::DEFAULT_LAYER_PROFILE))
+  }
+
+  /// The default-layer ALIAS as a value: what a caller asks for.
+  ///
+  /// NOT the same as [`Self::default_layer`], and the difference is load-bearing. This returns
+  /// the alias (`"default"`), which [`resolve_default_layer_profile`] interprets at query time
+  /// against the CONFIGURED layer; `default_layer()` returns the shipped floor (`"minimal"`) and
+  /// skips that resolution. A caller that reaches for `default_layer()` pins itself to the floor
+  /// and can never be tightened by configuration.
+  pub fn default_layer_alias() -> Self {
+    Self(::std::string::String::from(Self::DEFAULT_LAYER_ALIAS))
+  }
+
+  /// Is this the default-layer ALIAS rather than a real pack directory name?
+  pub fn is_default_layer_alias(&self) -> bool {
+    self.0 == Self::DEFAULT_LAYER_ALIAS
+  }
+}
+
 /// One compliance control ("bullet point") — a domain-defined key.
+///
+/// Serialized as the bare key, never wrapped: a control key is long-lived audit evidence and
+/// crosses every serialized boundary in the one spelling a pack and a receipt both use.
 #[derive(
   ::std::clone::Clone,
   ::std::fmt::Debug,
@@ -85,6 +140,8 @@ pub struct RegulatoryProfile(pub ::std::string::String);
   ::std::cmp::PartialOrd,
   ::std::cmp::Ord,
   ::std::hash::Hash,
+  ::serde::Serialize,
+  ::serde::Deserialize,
 )]
 pub struct ControlKey(pub ::std::string::String);
 
@@ -96,13 +153,20 @@ impl ControlKey {
 }
 
 /// The global strictness dial (see module doc). `Other(String)` LAST per §23.5.
+///
+/// Serialized in `snake_case`, the same word [`Strictness::as_str`] returns and a pack declares,
+/// so a pack, the wire and a receipt never disagree on which posture governed. `Other(s)`
+/// serializes as `{"other": s}`.
 #[derive(
   ::std::clone::Clone,
   ::std::fmt::Debug,
   ::std::cmp::PartialEq,
   ::std::cmp::Eq,
   ::std::default::Default,
+  ::serde::Serialize,
+  ::serde::Deserialize,
 )]
+#[serde(rename_all = "snake_case")]
 pub enum Strictness {
   /// Require every control in the caller's universe (fail-closed default).
   #[default]
@@ -200,7 +264,11 @@ impl AttributionSource {
 }
 /// A query into the regulatory policy: the caller declares the FULL control
 /// universe it could enforce; the port returns the required subset.
-#[derive(::std::clone::Clone, ::std::fmt::Debug)]
+///
+/// `Default` is the query every field of which leaves a decision as it was before that field
+/// existed: no decision date, no attribution source, no per-domain override, no escalation. It
+/// exists so a caller names the facts it has and spreads the rest.
+#[derive(::std::clone::Clone, ::std::fmt::Debug, ::std::default::Default)]
 pub struct RegulatoryQuery {
   /// The compliance domain (selects the `<domain>.toml` pack file), e.g.
   /// `"recording_consent"`.
@@ -248,6 +316,27 @@ pub struct RegulatoryQuery {
 
 
 impl RegulatoryQuery {
+  /// The five facts every caller has (domain, profile, jurisdiction, subject, universe), over
+  /// [`Default`] for the rest: no decision date, no attribution source, no per-domain override,
+  /// no escalation. One constructor, so adding a field to the query never means editing every
+  /// call site that does not use it.
+  pub fn new(
+    domain: impl ::std::convert::Into<::std::string::String>,
+    profile: RegulatoryProfile,
+    jurisdiction: impl ::std::convert::Into<::std::string::String>,
+    subject: impl ::std::convert::Into<::std::string::String>,
+    universe: ::std::collections::BTreeSet<ControlKey>,
+  ) -> Self {
+    Self {
+      domain: domain.into(),
+      profile,
+      jurisdiction: jurisdiction.into(),
+      subject: subject.into(),
+      universe,
+      ..::std::default::Default::default()
+    }
+  }
+
   /// Does spec §4 step 5 escalate this subject to `aggressive`?
   ///
   /// ESCALATE-ONLY, and that is the whole safety property. `aggressive` is the
@@ -272,6 +361,44 @@ impl RegulatoryQuery {
     out
   }
 }
+
+/// Resolve the default-layer ALIAS on a query to the CONFIGURED default layer. The one place the
+/// alias is interpreted, so a pack lookup is never handed a directory named after the alias, and
+/// the decision's provenance names the pack that actually governed, never `"default"`.
+///
+/// A query naming any other profile comes back `Cow::Borrowed`: no clone and no change. A
+/// `default_layer` that is itself the alias is refused (identity, no loop), so a misconfigured
+/// layer degrades to the ordinary fail-closed miss instead of recursing.
+pub fn resolve_default_layer_profile<'q>(
+  query: &'q RegulatoryQuery,
+  default_layer: &RegulatoryProfile,
+) -> ::std::borrow::Cow<'q, RegulatoryQuery> {
+  if resolve_default_layer_pack(&query.profile, default_layer) == &query.profile {
+    return ::std::borrow::Cow::Borrowed(query);
+  }
+  let mut resolved = query.clone();
+  resolved.profile = default_layer.clone();
+  ::std::borrow::Cow::Owned(resolved)
+}
+
+/// The alias rule itself, on the profile: the one predicate both the query-level
+/// [`resolve_default_layer_profile`] and any directory-name path route through, so a pack path
+/// and its provenance never disagree about which profile governed. Returns a borrow.
+pub fn resolve_default_layer_pack<'a>(
+  profile: &'a RegulatoryProfile,
+  default_layer: &'a RegulatoryProfile,
+) -> &'a RegulatoryProfile {
+  match profile.is_default_layer_alias() && !default_layer.is_default_layer_alias() {
+    true => default_layer,
+    false => profile,
+  }
+}
+
+/// The one spelling a caller passes as [`RegulatoryQuery::jurisdiction`] when it has no real
+/// jurisdiction source. Every such caller names this constant instead of its own literal, so
+/// every unattributed question is asked the same way (spec §4.1 makes attribution an input).
+pub const UNRESOLVED_JURISDICTION: &str = "unknown";
+
 /// The decision verdict (spec §2.6). The infallible reference resolver always
 /// produces `Permit` (fail-closed = require the full universe with `fell_back`,
 /// which is still a permit of everything); a Level-2 resolver that can BLOCK
@@ -540,7 +667,21 @@ pub struct TrustRoot {
 
 /// Provenance of a policy decision — surfaced in consent receipts (§21.3
 /// transparency). Records exactly which pack/profile/legal-review bound it.
-#[derive(::std::clone::Clone, ::std::fmt::Debug, ::std::cmp::PartialEq, ::std::cmp::Eq)]
+///
+/// `Default` is the "nothing known" provenance: no pack, no review, not verified, no scope, not
+/// advisory, no envelope. It exists so an embedding builds provenance by naming only the fields
+/// it knows and spreading the rest; it is never what a resolution in this crate reports.
+///
+/// There is ONE verification axis, [`PolicyProvenance::provenance_verified`]. A bare "a
+/// signature was checked" bit is not carried: a signature that checks out under a key the
+/// directory does not trust on the decision date attests nothing (spec §6).
+#[derive(
+  ::std::clone::Clone,
+  ::std::fmt::Debug,
+  ::std::cmp::PartialEq,
+  ::std::cmp::Eq,
+  ::std::default::Default,
+)]
 pub struct PolicyProvenance {
   /// The profile that was resolved.
   pub profile: RegulatoryProfile,
@@ -570,6 +711,24 @@ pub struct PolicyProvenance {
   /// Surfaced so a receipt reader can tell WHY provenance failed, not merely
   /// that it did.
   pub trust_status: ::std::string::String,
+  /// The organization the embedding scoped this decision to. This resolver decides on no
+  /// scope, so it never fills this: every decision it builds carries `None`, and only an
+  /// embedding that scopes its queries sets it.
+  pub org_id: ::std::option::Option<::std::string::String>,
+  /// The vault the embedding scoped this decision to. Like `org_id`, never filled here.
+  pub vault_id: ::std::option::Option<::std::string::String>,
+  /// The most specific jurisdiction tag whose pack governed, for an embedding that walks a
+  /// jurisdiction chain. `None` here: this resolver's pipeline reads one chain and walks none.
+  pub jurisdiction_resolved: ::std::option::Option<::std::string::String>,
+  /// The governing pack marks its decisions advisory (`[meta] advisory_only = true`, spec §6):
+  /// a recommendation, not a hard gate. `false` on every decision that read no pack.
+  pub advisory_only: bool,
+  /// The governing pack's `[meta] effective_from` (spec §7), so a receipt can say which text
+  /// was in effect. `None` when the pack declares none or no pack was read.
+  pub effective_from: ::std::option::Option<::std::string::String>,
+  /// The governing pack's `[meta] effective_until` (spec §7). `None` when the pack declares
+  /// none or no pack was read.
+  pub effective_until: ::std::option::Option<::std::string::String>,
 }
 
 /// The resolved decision: the set of controls required for the query, plus
@@ -659,6 +818,22 @@ impl ControlDecision {
   pub fn requires(&self, control: &ControlKey) -> bool {
     self.required.contains(control)
   }
+
+  /// The plain permit (spec §4.2): `required` as given, nothing forbidden, no deontic conflict.
+  /// An embedding's own adapters build their decisions through this, so none spells the deontic
+  /// fields by hand and none can set them to anything but empty by accident.
+  pub fn permit(
+    required: ::std::collections::BTreeSet<ControlKey>,
+    provenance: PolicyProvenance,
+  ) -> Self {
+    Self {
+      verdict: Verdict::Permit,
+      required,
+      prohibited: ::std::collections::BTreeSet::new(),
+      conflicts: ::std::vec::Vec::new(),
+      provenance,
+    }
+  }
 }
 
 // ── Sealed port ──────────────────────────────────────────────────────────────
@@ -742,6 +917,13 @@ pub trait RegulatoryPolicyPort:
             // No pack was read, so nothing could be attested.
             provenance_verified: false,
             trust_status: ::std::string::String::from("no_directory"),
+            // No pack was read: no scope, no resolved jurisdiction, not advisory, no envelope.
+            org_id: ::std::option::Option::None,
+            vault_id: ::std::option::Option::None,
+            jurisdiction_resolved: ::std::option::Option::None,
+            advisory_only: false,
+            effective_from: ::std::option::Option::None,
+            effective_until: ::std::option::Option::None,
           },
         };
       }
@@ -846,6 +1028,14 @@ pub trait RegulatoryPolicyPort:
         // review status already forces the advisory taint on this path.
         provenance_verified: false,
         trust_status: ::std::string::String::from("unknown"),
+        // A merge names no single pack, so it carries no one pack's scope, advisory flag or
+        // envelope.
+        org_id: ::std::option::Option::None,
+        vault_id: ::std::option::Option::None,
+        jurisdiction_resolved: ::std::option::Option::None,
+        advisory_only: false,
+        effective_from: ::std::option::Option::None,
+        effective_until: ::std::option::Option::None,
       },
     }
   }
@@ -853,6 +1043,16 @@ pub trait RegulatoryPolicyPort:
 
 /// Composition alias (§11.21).
 pub type DynRegulatoryPolicyPort = ::std::sync::Arc<dyn RegulatoryPolicyPort>;
+
+/// The port held as a shared trait object prints one opaque tag. An embedding keeps the port
+/// inside its own `#[derive(Debug)]` structs, and this one impl makes every such derive compile.
+/// A policy resolver has no state worth printing, and a debug line is no place to leak a pack
+/// root or a trust root.
+impl ::std::fmt::Debug for dyn RegulatoryPolicyPort {
+  fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+    f.write_str("<dyn RegulatoryPolicyPort>")
+  }
+}
 
 // ── Aggressive default adapter (fail-closed baseline) ────────────────────────
 
@@ -883,6 +1083,13 @@ fn aggressive_over_universe(
       // no key to resolve.
       provenance_verified: false,
       trust_status: ::std::string::String::from("no_directory"),
+      // No pack was read: no scope, no resolved jurisdiction, not advisory, no envelope.
+      org_id: ::std::option::Option::None,
+      vault_id: ::std::option::Option::None,
+      jurisdiction_resolved: ::std::option::Option::None,
+      advisory_only: false,
+      effective_from: ::std::option::Option::None,
+      effective_until: ::std::option::Option::None,
     },
   }
 }
@@ -934,6 +1141,10 @@ struct PackMeta {
   effective_from: ::std::option::Option<::std::string::String>,
   #[serde(default)]
   effective_until: ::std::option::Option<::std::string::String>,
+  /// Spec §6: the pack marks its own decisions advisory, a recommendation rather than a hard
+  /// gate. Carried into the decision's provenance; absent reads as `false`.
+  #[serde(default)]
+  advisory_only: ::std::option::Option<bool>,
 }
 
 #[derive(::serde::Deserialize)]
@@ -1101,6 +1312,9 @@ fn merge_chain(chain: ::std::vec::Vec<PolicyPackToml>) -> ::std::option::Option<
       effective.meta.effective_from.or(parent.meta.effective_from);
     effective.meta.effective_until =
       effective.meta.effective_until.or(parent.meta.effective_until);
+    // A parent that marks itself advisory keeps a silent child advisory: dropping the flag would
+    // let the child's decision read as a hard gate its parent's author never claimed.
+    effective.meta.advisory_only = effective.meta.advisory_only.or(parent.meta.advisory_only);
 
     // Rule 2 — per-subject REPLACE: only subjects the child never mentioned are inherited.
     for (name, table) in parent.subject {
@@ -1369,6 +1583,16 @@ fn decide_from_pack_text(
       fell_back: false,
       provenance_verified,
       trust_status: ::std::string::String::from(trust_status.as_str()),
+      // The resolver decides on no org or vault scope, so it names none. The resolved
+      // jurisdiction belongs to a caller that walks a jurisdiction chain; this pipeline reads
+      // one chain and does not. The advisory flag and the envelope are the pack's own words,
+      // carried so a receipt can say which text was in effect (spec §6, §7).
+      org_id: ::std::option::Option::None,
+      vault_id: ::std::option::Option::None,
+      jurisdiction_resolved: ::std::option::Option::None,
+      advisory_only: pack.meta.advisory_only.unwrap_or(false),
+      effective_from: pack.meta.effective_from,
+      effective_until: pack.meta.effective_until,
     },
   }
 }

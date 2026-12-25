@@ -1,0 +1,50 @@
+# RLPS Control Catalog — domain: snapp_egress
+#
+# The canonical, jurisdiction-neutral declaration of the control keys a snapp_egress
+# pack may reference, each with a deontic KIND and a title. Packs reference these
+# keys; they do NOT redefine them. NOT LEGAL ADVICE — a control is a stable
+# identifier for a required action, not a statement of any jurisdiction's law, and
+# satisfying every control here is not a finding that any outbound request is lawful.
+# See /docs/not-legal-advice.md.
+#
+# kind ∈ { permit | obligation | prohibition }
+#
+# ── WHY THIS CATALOG EXISTS ─────────────────────────────────────────────────
+#
+# A consuming application gates every outbound HTTP request an embedded application
+# makes on one question in this domain, and drafts a pack for it whose control key no
+# catalog in this repository declares. This file declares the vocabulary. It ships
+# WITHOUT packs on purpose, the same way `data_residency`, `data_retention` and
+# `contact_import` do.
+#
+# ── THE METHOD IS A SUBJECT, NOT A CONTROL ──────────────────────────────────
+#
+# The gate varies what a request requires by its HTTP METHOD, and it does it with
+# SUBJECTS: `snapp_http` (GET), `snapp_http_post`, `snapp_http_put`, `snapp_http_delete`
+# and `snapp_http_patch`. Subjects live in packs, never here. The resolver's typed
+# spelling of all five is `snapp_egress_controls` in the reference resolver.
+#
+# Under `as_configured` a subject the pack does not list requires the caller's whole
+# universe (spec §5), so a pack that grants only GET refuses every other method with no
+# change to the pack. A per-method CONTROL would not do that: a subject row with
+# `controls = []` relaxes the whole universe for its subject.
+#
+# ── ONE CONTROL, AN OBLIGATION ──────────────────────────────────────────────
+#
+# `snapp_http_egress_denied` is a deny control in the family `cloud_tts_egress_denied`
+# (the `data_residency` catalog) belongs to: while a resolved set requires it, the
+# enforcing gate refuses the request, and a pack grants a method by leaving it out of
+# that method's subject row. It is an obligation, not a prohibition, for the reason the
+# schema gives: a prohibition is subtracted from every resolved set under every posture,
+# so it could never be required and the refusal could never fire.
+
+[domain]
+name = "snapp_egress"
+description = "Controls governing whether an embedded application's outbound HTTP request may leave the device — one refusal control for every method, with the method carried as the pack subject."
+
+# ── Obligations — a state the enforcing gate must bring about ────────────────
+
+[control.snapp_http_egress_denied]
+kind = "obligation"
+title = "Outbound request refused"
+description = "While a resolved set requires this control, the enforcing gate refuses the outbound request and nothing leaves. A pack grants a method by omitting the control from that method's subject row. Which hosts an application may reach belongs to the enforcing layer; the control asserts only that a request the pack does not grant was refused."

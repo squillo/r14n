@@ -367,6 +367,12 @@ mod tests {
         fell_back,
         provenance_verified: false,
         trust_status: ::std::string::String::from("no_directory"),
+        org_id: ::std::option::Option::None,
+        vault_id: ::std::option::Option::None,
+        jurisdiction_resolved: ::std::option::Option::None,
+        advisory_only: false,
+        effective_from: ::std::option::Option::None,
+        effective_until: ::std::option::Option::None,
       },
     }
   }
