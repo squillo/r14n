@@ -38,6 +38,9 @@
 //! they are not required by RLPS and may be relaxed in future resolver revisions.
 //!
 //! Revision History
+//! - 2026-12-25: `PolicyProvenance::has_governing_pack`, the one test of whether a
+//!   real pack answered; the install default's source text becomes a private
+//!   const that only this test reads.
 //! - 2026-12-25: the absorbed copy's winning lines join the crate (serde on
 //!   `ControlKey`, `Strictness` and `RegulatoryProfile`; the default layer;
 //!   `RegulatoryQuery::new`; the provenance union fields; `ControlDecision::permit`;
@@ -731,6 +734,20 @@ pub struct PolicyProvenance {
   pub effective_until: ::std::option::Option<::std::string::String>,
 }
 
+impl PolicyProvenance {
+  /// Did a real pack answer? True only when the decision did not fall back and was not answered
+  /// by the install default ([`AggressiveDefaultPolicyAdapter`]). A gate that turns a decision
+  /// into an allow asks this, and nothing else, before it reads `required`: a decision that
+  /// requires nothing looks exactly like permission, and only who answered tells "the pack grants
+  /// this" from "nobody asked". A fallback (no pack, a fault, a pack the counsel gate withheld) is
+  /// a floor, and the install default is protective, so neither is a grant (spec §5).
+  ///
+  /// This is the one home of the test: a caller never compares the source text itself.
+  pub fn has_governing_pack(&self) -> bool {
+    !self.fell_back && self.source != AGGRESSIVE_DEFAULT_SOURCE
+  }
+}
+
 /// The resolved decision: the set of controls required for the query, plus
 /// provenance.
 #[derive(::std::clone::Clone, ::std::fmt::Debug, ::std::cmp::PartialEq, ::std::cmp::Eq)]
@@ -1094,6 +1111,10 @@ fn aggressive_over_universe(
   }
 }
 
+/// The source the install default writes into its provenance. Private on purpose: the one
+/// reader is [`PolicyProvenance::has_governing_pack`], so no caller compares this text itself.
+const AGGRESSIVE_DEFAULT_SOURCE: &str = "<aggressive-default>";
+
 /// Requires EVERY control in the query universe, always. The safe default when
 /// no packs are configured (identical to the pre-config hardcoded behavior).
 pub struct AggressiveDefaultPolicyAdapter;
@@ -1104,7 +1125,7 @@ impl RegulatoryPolicyPort for AggressiveDefaultPolicyAdapter {
   fn required_controls(&self, query: &RegulatoryQuery) -> ControlDecision {
     aggressive_over_universe(
       query,
-      ::std::string::String::from("<aggressive-default>"),
+      ::std::string::String::from(AGGRESSIVE_DEFAULT_SOURCE),
       false,
     )
   }

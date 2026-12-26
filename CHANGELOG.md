@@ -28,6 +28,12 @@ History banner in the spec for normative changes), rather than forking a version
   withheld to the fail-closed floor with a `<counsel-gated:…>` source. A decision that already fell
   back passes through unchanged. The mode is a value the composition root passes in; the resolver
   reads no environment and no settings.
+- **One test of whether a real pack answered** (`PolicyProvenance::has_governing_pack`). A decision
+  that requires nothing looks exactly like permission; only who answered tells "the pack grants
+  this" from "nobody asked". The test is true only when the decision did not fall back and was not
+  answered by the install default. A gate that turns a decision into an allow calls it, and no
+  caller compares the source text: the install default's source becomes a private const that only
+  this test reads.
 - **A typed control vocabulary** (`contact_import_controls`, `snapp_egress_controls`). Each domain
   whose catalog this repository publishes gets one module of consts, and each module's `CONTROLS`
   is pinned to exactly its catalog's keys, in both directions. For `snapp_egress`, a GET asks under
@@ -72,6 +78,9 @@ History banner in the spec for normative changes), rather than forking a version
 - New `resolver/tests/control_vocabulary.rs` (4 cells). Two pin the consts to their catalogs, both
   directions. One pins each method to its own subject. One shows that a pack granting only GET
   refuses every other method.
+- New `resolver/tests/governing_pack.rs` (5 cells), against the real adapters. The install default
+  and a fallback do not govern. A loaded pack governs whether it grants or refuses. A pack the
+  counsel gate withholds does not govern through it, and a cleared pack does.
 - New `resolver/tests/decision_date.rs` (2 cells). It pins that without a decision date an unreadable
   envelope is not read and no key is trusted.
 - The typed catalog reader moves from `resolver/tests/snapp_face_contract.rs` into
