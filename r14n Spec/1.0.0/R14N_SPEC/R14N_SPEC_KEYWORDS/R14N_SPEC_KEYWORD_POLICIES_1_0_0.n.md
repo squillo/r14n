@@ -203,72 +203,80 @@ pub blocks "ControlList" {
 
 ### Fixed Fields — `PolicyPack`
 
+Corrected 2026-12-28. This table and the Desugar Reference below described the form the types had BEFORE
+the 2026-10-15 to 2026-12-13 changes (a flat `summary` / `legal_review_status`, a `domain`, a list of
+`subjects` rows, a bare `legally_required` list). A pack written to that form is not a `PolicyPack`. What
+follows is the type declared above; the form it takes in source is measured in the baselines Snapp.
+
 | Field | Type | Default (from R14N.n) | Description |
 |---|---|---|---|
-| `id` | `string` | — | REQUIRED: pack id; lowercase `^[a-z][a-z0-9_]{0,63}$` |
-| `strictness` | `string` | `"aggressive"` | Closed set: `aggressive`, `as_configured`, `minimal` |
-| `summary` | `string?` | — | OPTIONAL: human-readable description |
-| `legal_review_status` | `string` | `"not_required"` | Closed set: `draft`, `requires_signoff`, `not_required` |
-| `legal_review_counsel` | `string?` | — | OPTIONAL: reviewing counsel of record |
-| `subject` | `SubjectTable?` | — | OPTIONAL: rows keyed by subject, `^[a-z][a-z0-9_]{0,63}$` |
-| `legally_required` | `list<string>` | — | Floor controls (minimal / no-match) |
+| `id` | `string?` | — | OPTIONAL stable handle; `^[a-z][a-z0-9_]{0,63}$`. Not the domain: the domain is the path on disk and the declaration name in a bundle |
+| `meta` | `PackMeta` | — | REQUIRED: `strictness` (closed: `aggressive`, `as_configured`, `minimal`; default `aggressive`), `description?`, `legal_review` |
+| `meta.legal_review` | `LegalReview` | — | REQUIRED: `status` (closed: `draft`, `requires_signoff`, `approved`, `not_required`; default `not_required`), `counsel?`, `reviewed?` (a date) |
+| `subject` | `SubjectTable?` | — | OPTIONAL: rows keyed by subject, `^[a-z][a-z0-9_]{0,63}$`, each a `ControlList` |
+| `legally_required` | `ControlList` | — | REQUIRED: floor controls (minimal / no-match), as `{ controls = [...] }`, never a bare list |
+| `prohibited` | `ControlList?` | — | OPTIONAL: controls the profile forbids |
+
+The type is closed: a field it does not declare (`domain`, `subjects`, `summary`, `strictness` at the top
+level) is refused. The plural `subjects` is pinned by `policy_pack_rejects_the_pre_rename_plural_subjects`.
 
 ### Fixed Fields — a `subject` row (`ControlList`)
 
 | Field | Type | Description |
 |---|---|---|
-| `controls` | `list<string>` | REQUIRED: required control keys; may be empty |
+| `controls` | `list<string>` | REQUIRED: required control keys; may be empty (an empty list says "contemplated, requires nothing") |
 
 ---
 
 ## Desugar Reference
 
-The keyword form DESUGARS to the core-book form. They are semantically identical; the core-book form is the wire (v1 today — keyword→wire desugaring is parser Wave I.4, NOT yet in the toolchain).
+Two spellings of one pack compile today, and both are measured: the **keyword form** below is how the
+baselines Snapp authors its packs (`baselines/1.0.0/lib.n.md`), and the **core-book form** is how the
+framework's smoke tests do (`smoke_tests/policies__*.n`). Measured 2026-12-28 on
+`nlang 0.1.0-dev (7b7df75ef 2026-12-15)`: baselines 26 of 26 and the framework 86 of 86 pass, and the
+bundle carries each pack, the keyword form under `policies.<NAME>` and the core-book form under
+`smoke_tests.<file>.packs.<name>`. (The earlier text here said keyword-to-wire desugaring was "NOT yet in
+the toolchain". A keyword-form pack now compiles and exports; the claim is withdrawn.)
 
-**Keyword Form (the DX target; DRAFT):**
+**Keyword form** (baselines; the dependency is the framework `.nbin`, never a `.json`, COMP-059):
 ```nlang,ignore
-name: "health"
-version: "1.0.0"
-extends: "r14n@1.0.0"
-r14n: "1.0.0"
+@deps "r14n@0.1.0" {
+  use { $::* }
+  from      = "../../snapp/r14n@0.1.0.nbin"
+  integrity = "sha256-<hash of that .nbin>"
+}
 
 policies "HEALTH_AGGRESSIVE" {
-  domain     = "health"
-  strictness = "aggressive"
-  summary    = "Fail-closed baseline — the full HealthKit control universe."
-  subjects {
-    READ  { controls = ["consent_prompt", "usage_description", "on_device_only", "read_scope_limit"] }
-    WRITE { controls = ["consent_prompt", "usage_description", "on_device_only", "audit_log"] }
+  meta {
+    strictness  = "aggressive"
+    description = "Fail-closed baseline — the full HealthKit control universe."
+    legal_review { status = "not_required" }
   }
-  legally_required = ["consent_prompt", "usage_description", "on_device_only", "read_scope_limit", "audit_log"]
-  // legal_review_status: R14N.n default ("not_required")
+  subject {
+    read  { controls = ["consent_prompt", "usage_description", "on_device_only", "read_scope_limit"] }
+    write { controls = ["consent_prompt", "usage_description", "on_device_only", "audit_log"] }
+  }
+  legally_required { controls = ["consent_prompt", "usage_description", "on_device_only", "read_scope_limit", "audit_log"] }
 }
 ```
 
-**Core-Book Form (the wire — v1 today):**
-
-> The holding module is `packs`, never `policies`. A consumer that imports `$::*` pulls the
-> `policies` block into local scope, so `mod policies` would make a module and a type share one
-> canonical address — **COMP-447**, since modules and types occupy the same namespace (the N
-> Language Book, Modules, "Name Collisions Across Positions"). This example read `mod policies` until 2026-10-15; anyone who copied it got a
-> type-resolution error with no source location.
-
+**Core-book form** (smoke tests; the holding module is `packs`, never `policies`, because a consumer that
+imports `$::*` pulls the `policies` block into scope and `mod policies` would put a module and a type at one
+address, COMP-447):
 ```nlang,ignore
-@deps {
-  r14n { use: ["$::*"], from: "registry:@com::squillo/r14n@1.0.0", integrity: "sha256-<hash>" }
-}
 mod packs {
-  health_aggressive: <r14n::PolicyPack> {
+  health_aggressive: <PolicyPack> {
     id: "health"
-    domain: "health"
-    strictness: "aggressive"
-    summary: "Fail-closed baseline — the full HealthKit control universe."
-    legal_review_status: "not_required"
-    subjects: [
-      { key: "read",  controls: ["consent_prompt", "usage_description", "on_device_only", "read_scope_limit"] },
-      { key: "write", controls: ["consent_prompt", "usage_description", "on_device_only", "audit_log"] }
-    ]
-    legally_required: ["consent_prompt", "usage_description", "on_device_only", "read_scope_limit", "audit_log"]
+    meta: {
+      strictness: "aggressive"
+      description: "Fail-closed baseline — the full HealthKit control universe."
+      legal_review: { status: "not_required" }
+    }
+    subject: {
+      read:  { controls: ["consent_prompt", "usage_description", "on_device_only", "read_scope_limit"] }
+      write: { controls: ["consent_prompt", "usage_description", "on_device_only", "audit_log"] }
+    }
+    legally_required: { controls: ["consent_prompt", "usage_description", "on_device_only", "read_scope_limit", "audit_log"] }
   }
 }
 ```

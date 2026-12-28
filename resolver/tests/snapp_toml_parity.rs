@@ -385,7 +385,7 @@ fn a_snapp_only_control_is_in_no_published_catalog() {
   }
 }
 
-/// Why: the hold key's words are Scott's, approved verbatim (OS ledger seq 444, 2026-12-28), and they carry
+/// Why: the hold key's words are Scott's, approved verbatim (r14n chain seq 444, 2026-12-28), and they carry
 /// the two promises a gate needs: a hold outranks BOTH erasure on request and a lapsed retention bound, and
 /// the control encodes no matter, party or duration. A paraphrase that dropped either would still compile
 /// and would change what the control asserts. Pinned on the kind, the title and the two load-bearing clauses.
