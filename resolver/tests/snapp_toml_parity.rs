@@ -26,6 +26,7 @@
 //! Revision History
 //! - 2026-10-15: authored when recording_consent landed in the baselines Snapp.
 //! - 2026-11-08: the bundles were re-emitted as `@com::squillo/r14n` and `@com::squillo/r14n_baselines` 0.1.0, so the files are `snapp/r14n@0.1.0.json` and `snapp/r14n_baselines@0.1.0.json`; this file's paths follow.
+//! - 2026-12-28: typed Control Catalogs join the comparison (`data_retention` is the first). A catalog is checked against its published `<domain>.catalog.toml` key for key, and the only keys allowed on one side alone are NAMED in `SNAPP_ONLY_CONTROLS`.
 
 mod common;
 
@@ -261,4 +262,145 @@ fn the_typed_minimal_floor_is_not_empty() {
     "a minimal pack with an empty floor does not require nothing — it fails closed to the \
      caller's entire universe and discards the pack whole"
   );
+}
+
+// ── Typed Control Catalogs against their published TOML ─────────────────────────────────────
+
+/// Controls a typed catalog declares that its published TOML does NOT, by ruling. Scott, 2026-12-28:
+/// `data_retention.legal_hold_honored` is "Snapp row only, no TOML anywhere", because the catalog is
+/// moving to the typed Snapp (RFC issue 7) and a new key should not be written into the form being
+/// retired. Every entry is a deliberate divergence; an entry that reaches the TOML too is deleted here,
+/// and `a_snapp_only_control_is_in_no_published_catalog` fails until it is.
+const SNAPP_ONLY_CONTROLS: &[(&str, &str)] = &[("data_retention", "legal_hold_honored")];
+
+/// The typed catalogs in the framework bundle, by domain: `catalogs.<domain>.ledger.<domain>`.
+fn typed_catalogs() -> ::std::collections::BTreeMap<::std::string::String, ::serde_json::Value> {
+  let p = common::repo_root().join("snapp").join("r14n@0.1.0.json");
+  let raw = ::std::fs::read_to_string(&p)
+    .unwrap_or_else(|e| ::std::panic!("read {}: {e}", p.display()));
+  let doc: ::serde_json::Value =
+    ::serde_json::from_str(&raw).expect("framework bundle is not valid JSON");
+  doc["catalogs"]
+    .as_object()
+    .unwrap_or_else(|| ::std::panic!("the framework bundle has no `catalogs` module: no typed catalog is emitted"))
+    .iter()
+    .map(|(stem, module)| (stem.clone(), module["ledger"][stem].clone()))
+    .collect()
+}
+
+fn toml_catalog(domain: &str) -> ::toml::Value {
+  let p = common::repo_root().join("catalog").join(::std::format!("{domain}.catalog.toml"));
+  let raw = ::std::fs::read_to_string(&p)
+    .unwrap_or_else(|e| ::std::panic!("read {}: {e}", p.display()));
+  raw.parse::<::toml::Value>().expect("published catalog is not valid TOML")
+}
+
+/// A TOML scalar as the string the emitted JSON carries: a date reads as its ISO text on both sides.
+fn toml_text(v: &::toml::Value) -> ::std::string::String {
+  match v {
+    ::toml::Value::String(s) => s.clone(),
+    other => other.to_string(),
+  }
+}
+
+/// Why: a domain declared twice, once as the TOML a reviewer reads and once as the typed source a build
+/// consumes, is the drift this file exists to catch. Every shared control must agree on every field it
+/// carries (kind, title, description, deprecation and successors), the domain header must agree, and
+/// the only control on one side alone is one NAMED in `SNAPP_ONLY_CONTROLS`. Fails in both directions.
+#[test]
+fn every_typed_catalog_agrees_with_its_published_toml_except_the_named_snapp_only_controls() {
+  let typed = typed_catalogs();
+  ::std::assert!(typed.contains_key("data_retention"), "data_retention must be a typed catalog: {:?}", typed.keys());
+  for (domain, ledger) in &typed {
+    let published = toml_catalog(domain);
+    ::std::assert_eq!(ledger["domain"]["name"].as_str(), ::std::option::Option::Some(domain.as_str()), "{domain}: the typed domain name must be the module's own name");
+    ::std::assert_eq!(
+      ledger["domain"]["description"].as_str(),
+      published["domain"]["description"].as_str(),
+      "{domain}: the domain description differs between the typed and the published catalog"
+    );
+    let typed_controls = ledger["control"].as_object().expect("typed catalog has no control table");
+    let published_controls = published["control"].as_table().expect("published catalog has no control table");
+    let only_typed: ::std::vec::Vec<&str> = typed_controls
+      .keys()
+      .map(|k| k.as_str())
+      .filter(|k| !published_controls.contains_key(*k))
+      .collect();
+    let declared_only: ::std::vec::Vec<&str> = SNAPP_ONLY_CONTROLS
+      .iter()
+      .filter(|(d, _)| d == domain)
+      .map(|(_, k)| *k)
+      .collect();
+    ::std::assert_eq!(only_typed, declared_only, "{domain}: the controls declared by the typed catalog alone must be exactly the named Snapp-only ones");
+    let only_published: ::std::vec::Vec<&str> = published_controls
+      .keys()
+      .map(|k| k.as_str())
+      .filter(|k| !typed_controls.contains_key(*k))
+      .collect();
+    ::std::assert!(only_published.is_empty(), "{domain}: the typed catalog is missing published controls {only_published:?}");
+    for (key, row) in published_controls {
+      let typed_row = &typed_controls[key];
+      let typed_fields: ::std::collections::BTreeSet<&str> =
+        typed_row.as_object().expect("typed control is not an object").keys().map(|k| k.as_str()).collect();
+      let published_fields: ::std::collections::BTreeSet<&str> =
+        row.as_table().expect("published control is not a table").keys().map(|k| k.as_str()).collect();
+      ::std::assert_eq!(typed_fields, published_fields, "{domain}.{key}: the typed control carries different fields than the published one");
+      for (field, published_value) in row.as_table().unwrap() {
+        let typed_value = &typed_row[field.as_str()];
+        match published_value {
+          ::toml::Value::Array(items) => {
+            let typed_items: ::std::vec::Vec<::std::string::String> = typed_value
+              .as_array()
+              .unwrap_or_else(|| ::std::panic!("{domain}.{key}.{field}: the typed value is not an array"))
+              .iter()
+              .map(|v| v.as_str().unwrap_or_default().to_string())
+              .collect();
+            let published_items: ::std::vec::Vec<::std::string::String> = items.iter().map(toml_text).collect();
+            ::std::assert_eq!(typed_items, published_items, "{domain}.{key}.{field} differs (order matters)");
+          }
+          other => ::std::assert_eq!(typed_value.as_str(), ::std::option::Option::Some(toml_text(other).as_str()), "{domain}.{key}.{field} differs"),
+        }
+      }
+    }
+  }
+}
+
+/// Why: "Snapp row only, no TOML anywhere" is a ruling about a FILE, so it is pinned on the files: a
+/// control named in `SNAPP_ONLY_CONTROLS` must be absent from every published catalog and present in
+/// its typed one. This is the negative arm of the parity test above, without which an accidental TOML
+/// copy would be an unnoticed second source of truth for a key the typed Snapp is meant to own alone.
+#[test]
+fn a_snapp_only_control_is_in_no_published_catalog() {
+  let typed = typed_catalogs();
+  for (domain, key) in SNAPP_ONLY_CONTROLS {
+    ::std::assert!(typed[*domain]["control"][*key].is_object(), "{domain}.{key} is not declared by the typed catalog");
+    for entry in ::std::fs::read_dir(common::repo_root().join("catalog")).expect("read catalog/") {
+      let path = entry.expect("dir entry").path();
+      if path.extension().and_then(|e| e.to_str()) != ::std::option::Option::Some("toml") {
+        continue;
+      }
+      let raw = ::std::fs::read_to_string(&path).expect("read catalog file");
+      ::std::assert!(!raw.contains(key), "{} names {key}, which is ruled Snapp-only", path.display());
+    }
+  }
+}
+
+/// Why: the hold key's words are Scott's, approved verbatim (OS ledger seq 444, 2026-12-28), and they carry
+/// the two promises a gate needs: a hold outranks BOTH erasure on request and a lapsed retention bound, and
+/// the control encodes no matter, party or duration. A paraphrase that dropped either would still compile
+/// and would change what the control asserts. Pinned on the kind, the title and the two load-bearing clauses.
+#[test]
+fn the_legal_hold_control_keeps_its_approved_words() {
+  let hold = &typed_catalogs()["data_retention"]["control"]["legal_hold_honored"];
+  ::std::assert_eq!(hold["kind"].as_str(), ::std::option::Option::Some("obligation"));
+  ::std::assert_eq!(hold["title"].as_str(), ::std::option::Option::Some("Legal hold honored"));
+  let description = hold["description"].as_str().expect("the hold control has no description");
+  for clause in [
+    "neither erasure on request nor a lapsed retention bound deletes them",
+    "the person asking is told a hold exists, never its reason",
+    "lives in the enforcing layer's configuration",
+    "encodes no matter, party or duration",
+  ] {
+    ::std::assert!(description.contains(clause), "the hold control's description lost the clause {clause:?}");
+  }
 }

@@ -32,11 +32,13 @@ contract the artifact is built from.
 ## What the type enforces that the TOML could not
 
 Measured 2026-10-26 against this framework's own types: `values` closed sets ARE enforced and
-required-prop presence IS enforced, while a `format` facet on a scalar prop is NOT (two
-tripwires in `baselines/1.0.0/policy_pack_tests.n` pin that). So `kind` becomes genuinely
-closed here, and the control KEY gets its format enforced a different way —
+required-prop presence IS enforced, while a `format` facet on a scalar prop was NOT. So `kind`
+becomes genuinely closed here, and the control KEY got its format enforced a different way —
+(Re-measured 2026-12-28 on `nlang 0.1.0-dev (7b7df75ef 2026-12-15)`: a keyed table's key pattern and a
+scalar's atom kind ARE now enforced, across a dependency too. The `format` facet on a scalar value was
+not re-measured here, so this document makes no claim about it.)
 
-⚠ **The control KEY's shape is still not enforced, and I was wrong to claim it was.** This
+⚠ **The control KEY's shape was not enforced on the engine of 2026-10-26, and I was wrong to claim it was.** This
 block constrains `[control.<key>]` with a REGEX PROP PATTERN rather than a `format` facet, on
 the reasoning that a keyed table makes the key a PROP NAME and a regex prop pattern is a key
 matcher — with no wildcard arm declared, a key outside the pattern should have nothing to
@@ -44,14 +46,14 @@ match (precedence Exact > Regex > Wildcard, per the N Language type-system
 reference on custom types).
 
 MEASURED 2026-10-26: it is not refused. `control_table_rejects_a_key_outside_the_regex_pattern`
-in the smoke suite put `SignalNotice` in a `ControlTable` and it compiled. The arm is now an
-inverted tripwire: green while the pattern goes unenforced, red the day it does not. The
-pattern stays in the type because it DOCUMENTS the shape spec §2 gives a control key, and
-because replacing it with a wildcard arm would be strictly weaker.
+in the smoke suite put `SignalNotice` in a `ControlTable` and it compiled. The arm was an
+inverted tripwire: green while the pattern goes unenforced, red the day it does not.
+**It reddened on 2026-12-28** (`nlang 0.1.0-dev (7b7df75ef 2026-12-15)`) and is now the refusal it
+held the place of, `control_table_rejects_a_key_outside_the_pattern`. The pattern is enforced.
 
-So the key format is enforced in `tools/tests/catalog_integrity.rs`, the layer that can
-actually do it — alongside the other rules no type expresses (prohibition rule 1, deprecation
-successors, the disclaimer). What the type DOES enforce is the control DEFINITION: `kind` is a
+The key format is ALSO checked in `tools/tests/catalog_integrity.rs`, which stays: that layer reads
+the published TOML, which no type reaches, and it carries the rules no type expresses (prohibition
+rule 1, deprecation successors, the disclaimer). What the type DOES enforce is the control DEFINITION: `kind` is a
 genuinely closed set here and `title` is genuinely required, both proven by paired arms. That
 is more than the TOML carried on its own, and it is less than I first wrote.
 

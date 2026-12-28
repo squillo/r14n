@@ -14,6 +14,7 @@ r14n Snapp (mirrors the Taxa / Raconteur / Nimble gold-standard root index).
 
 ```nlang
 pub mod R14N_SPEC {};
+pub mod catalogs {};
 mod smoke_tests {};
 pub @use R14N_SPEC::* {}
 ```

@@ -17,7 +17,7 @@ packs are counsel-gated and held out.
 @deps "r14n@0.1.0" {
   use { $::* }
   from      = "../../snapp/r14n@0.1.0.nbin"
-  integrity = "sha256-f5dd288bdebf8ba814584f400c90c205709eacdd29ede6ca61d2e08c592fbdfa"
+  integrity = "sha256-1e928329db7cbf3741be7a9880fa104028c8ffc45bfa487fdab8a582996b158e"
 }
 
 policies "HEALTH_AGGRESSIVE" {

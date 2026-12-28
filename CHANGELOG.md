@@ -12,6 +12,33 @@ History banner in the spec for normative changes), rather than forking a version
 
 ## [0.1.0-draft]
 
+### Added (revision 2026-12-28 — the first typed Control Catalog, and `data_retention.legal_hold_honored`)
+
+- **A new control, `legal_hold_honored`** in the `data_retention` catalog (obligation). Records an
+  organization has placed under a legal hold are kept while the hold stands: neither erasure on request nor
+  a lapsed retention bound deletes them. The refusal is audited and the person asking is told a hold
+  exists, never its reason. Whether a hold is in force, and what it covers, lives in the enforcing layer's
+  configuration; the control asserts the hold was consulted before any deletion and encodes no matter,
+  party or duration. The words are Scott's, approved verbatim. r14n holds no organization's value: a hold's
+  scope is the OS's to set, and the key carries no list. Additive; no key is renamed or removed.
+- **It is declared in the typed Snapp only, with no TOML**, by ruling (Scott, 2026-12-28: "Snapp row only,
+  no TOML anywhere"). `catalog/data_retention.catalog.toml` is unchanged, so the resolver's vocabulary
+  reader and `r14n validate` do not see this key. No shipped pack names it, so nothing breaks, and a pack
+  that does name it fails `r14n validate` as an undeclared key until RFC issue 7 settles where the
+  catalog lives.
+- **`data_retention` is the first typed catalog**: `r14n Spec/1.0.0/catalogs/data_retention.n`, a
+  `<ControlCatalog>` instance of the `catalog` keyword, declared by the new `catalogs` module and reachable
+  in the bundle at `catalogs.data_retention.ledger.data_retention`. It carries the seven published keys
+  field for field plus the hold key. No N Lang source instanced the `catalog` keyword before this, so it
+  is also the first proof that the keyword compiles on real data.
+- **Two sources for one domain, held equal by a test.** `resolver/tests/snapp_toml_parity.rs` compares
+  every typed catalog with its published TOML, key by key and field by field, and the only key allowed on
+  one side alone is one named in its `SNAPP_ONLY_CONTROLS`. Further tests pin that a Snapp-only key is in
+  no published catalog, and that the hold key keeps its approved words.
+  `tools/tests/snapp_drift_gate.rs` gains the index-only declaration check for `catalogs/`.
+- The `catalog` keyword document's statements about the key pattern and the `format` facet are corrected
+  to the 2026-12-28 re-measurement (the pattern is enforced; the old tripwire was deleted).
+
 ### Changed (revision 2026-12-28 — the typed Snapp tree is re-proved and re-emitted on `nlang 0.1.0-dev (7b7df75ef 2026-12-15)`)
 
 No catalog key, pack, schema or spec text changes in this revision. The published TOML wire is

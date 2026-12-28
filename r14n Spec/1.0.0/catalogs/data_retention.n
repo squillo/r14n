@@ -1,0 +1,62 @@
+// r14n Control Catalog — domain: data_retention, as the typed Snapp.
+// NOT LEGAL ADVICE. A control is a stable identifier for a required action, never a statement of any
+// jurisdiction's law, and no key here encodes a duration, a matter or a party.
+//
+// The seven keys other than `legal_hold_honored` are the published `catalog/data_retention.catalog.toml`,
+// field for field; `resolver/tests/snapp_toml_parity.rs` fails if the two disagree. `legal_hold_honored` is
+// declared HERE ONLY, by ruling (Scott, 2026-12-28: a Snapp row, no TOML anywhere).
+
+mod ledger {
+  data_retention: <ControlCatalog> {
+    domain: {
+      name: "data_retention"
+      description: "Controls governing HOW LONG data may be kept and on what basis it was collected — the retention bound applied to a record set, and the consent or authorization its collection rests on."
+    }
+    control: {
+      contacts_audit_retention_enforced: {
+        kind: "obligation"
+        title: "Contact-audit retention enforced"
+        description: "The contact-audit record set is held under an enforced retention bound and pruned when it lapses. The bound's length lives in the enforcing layer's configuration; this control asserts it was consulted and applied, and deliberately encodes no duration."
+      }
+      invitation_recipient_retention_enforced: {
+        kind: "obligation"
+        title: "Invitation-recipient retention enforced"
+        description: "An address typed for a person who is not yet a user, held for the life of an invitation, is held under an enforced retention bound and redacted or purged when the invitation has ended and the bound lapses. The bound's length lives in the enforcing layer's configuration; this control asserts it was consulted and applied, and deliberately encodes no duration. Declared in its own key rather than under `contacts_audit_retention_enforced`, which names a different record set. Whether any pack's `[legally_required]` floor carries it is a counsel-gated pack decision; the catalog says only that the key exists."
+      }
+      pending_contact_point_retention_enforced: {
+        kind: "obligation"
+        title: "Pending contact-point retention enforced"
+        description: "An address a person added as their own contact point and never proved, held while it is pending, is held under an enforced retention bound and redacted or purged when the bound lapses. The bound's length lives in the enforcing layer's configuration; this control asserts it was consulted and applied, and deliberately encodes no duration. Declared in its own key: `contacts_audit_retention_enforced` and `invitation_recipient_retention_enforced` name different record sets. A proven contact point is not covered. Whether any pack's `[legally_required]` floor carries it is a counsel-gated pack decision; the catalog says only that the key exists."
+      }
+      superseded_profile_statement_retention_enforced: {
+        kind: "obligation"
+        title: "Superseded profile-statement retention enforced"
+        description: "The value of a profile statement that a later statement has superseded (an earlier display name or avatar reference) is held under an enforced retention bound and deleted when the bound lapses, leaving no readable value behind. The bound's length lives in the enforcing layer's configuration; this control asserts it was consulted and applied, and deliberately encodes no duration. Erasure on request or on account removal is a different act, needs no window, and is not covered. Neither is any copy held in a backup. Whether any pack's `[legally_required]` floor carries it is a counsel-gated pack decision; the catalog says only that the key exists."
+      }
+      support_ticket_text_retention_enforced: {
+        kind: "obligation"
+        title: "Support-ticket text retention enforced"
+        description: "The free text a visitor or member put into a support request (its title and summary, which may hold personal data) is held under an enforced retention bound and deleted when the bound lapses, leaving no readable value behind. The bound's length lives in the enforcing layer's configuration; this control asserts it was consulted and applied, and deliberately encodes no duration. A report uploaded to a third party is a different record set, governed by the `diagnostics_upload` domain. Erasure on request is a different act, needs no window, and is not covered. Neither is any copy held in a backup. Whether any pack's `[legally_required]` floor carries it is a counsel-gated pack decision; the catalog says only that the key exists."
+      }
+      legal_hold_honored: {
+        kind: "obligation"
+        title: "Legal hold honored"
+        description: "Records an organization has placed under a legal hold are kept while the hold stands: neither erasure on request nor a lapsed retention bound deletes them. The refusal is audited and the person asking is told a hold exists, never its reason. Whether a hold is in force, and what it covers, lives in the enforcing layer's configuration; this control asserts the hold was consulted before any deletion and encodes no matter, party or duration."
+      }
+      usage_analytics_opt_in: {
+        kind: "obligation"
+        title: "Usage analytics opt-in held (DEPRECATED — moved to analytics_consent)"
+        description: "DEPRECATED 2026-10-21: the collection-basis controls moved to the `analytics_consent` domain so a consent gate resolves one domain rather than two. Retained because receipts already issued name this key in THIS domain and a control key is long-lived audit evidence. MUST NOT be used in new data_retention packs. Use the `analytics_consent` key of the same spelling."
+        deprecated: 2026-10-21
+        superseded_by: ["analytics_consent::usage_analytics_opt_in"]
+      }
+      external_agent_harvest_permitted: {
+        kind: "permit"
+        title: "External-agent harvest permitted (DEPRECATED — moved to analytics_consent)"
+        description: "DEPRECATED 2026-10-21: moved to the `analytics_consent` domain with the other collection-basis controls. Retained as long-lived audit evidence; MUST NOT be used in new data_retention packs. Use the `analytics_consent` key of the same spelling."
+        deprecated: 2026-10-21
+        superseded_by: ["analytics_consent::external_agent_harvest_permitted"]
+      }
+    }
+  }
+}

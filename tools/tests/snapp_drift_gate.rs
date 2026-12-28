@@ -40,6 +40,7 @@
 //! Revision History
 //! - 2026-10-16: ported from `.github/scripts/snapp_drift_gate.py`.
 //! - 2026-11-08: the bundles were re-emitted as `@com::squillo/r14n` and `@com::squillo/r14n_baselines` 0.1.0, so the files are `snapp/r14n@0.1.0.json` and `snapp/r14n_baselines@0.1.0.json`; this file's path follows, and the expected `@snapp.version` is now derived from `BUNDLE`, so the two cannot drift apart.
+//! - 2026-12-28: the typed Control Catalogs (`catalogs/`) get the same index-only check as the smoke packs; the check is one helper over (index, directory).
 
 mod common;
 
@@ -102,6 +103,28 @@ fn files_with_suffix(dir_rel: &str, suffix: &str) -> ::std::vec::Vec<::std::stri
   out
 }
 
+/// Both directions of the index-only discovery rule for a directory of `.n` sources: every file is
+/// declared by the index, and every declaration has a file.
+fn assert_every_source_is_declared_and_every_declaration_has_a_file(index: &str, dir: &str) {
+  let declared = declared_mods(index);
+  let on_disk = files_with_suffix(dir, ".n");
+
+  for stem in &on_disk {
+    ::std::assert!(
+      declared.contains(stem),
+      "{dir}/{stem}.n exists but {index} does not declare it — discovery is index-only, so \
+       this file is compiled by NOTHING. Add `mod {stem} {{}};` at the END of the index."
+    );
+  }
+  for name in &declared {
+    ::std::assert!(
+      on_disk.contains(name),
+      "{index} declares `mod {name} {{}}` but {dir}/{name}.n does not exist"
+    );
+  }
+  ::std::assert!(!on_disk.is_empty(), "no sources found in {dir} — the glob or the path is wrong");
+}
+
 /// Why: a pack on disk that no index declares is compiled by NOTHING — discovery is
 /// index-only with no filesystem-walk fallback — so everything it declares goes
 /// unverified. This repository shipped ten such packs: the bundle reported three included
@@ -110,25 +133,27 @@ fn files_with_suffix(dir_rel: &str, suffix: &str) -> ::std::vec::Vec<::std::stri
 /// only surfaces when someone runs the compiler, which public CI cannot.
 #[test]
 fn every_smoke_pack_is_declared_and_every_declaration_has_a_file() {
-  const INDEX: &str = "r14n Spec/1.0.0/smoke_tests/mod.n.md";
-  const DIR: &str = "r14n Spec/1.0.0/smoke_tests";
-  let declared = declared_mods(INDEX);
-  let on_disk = files_with_suffix(DIR, ".n");
+  assert_every_source_is_declared_and_every_declaration_has_a_file(
+    "r14n Spec/1.0.0/smoke_tests/mod.n.md",
+    "r14n Spec/1.0.0/smoke_tests",
+  );
+}
 
-  for stem in &on_disk {
-    ::std::assert!(
-      declared.contains(stem),
-      "{DIR}/{stem}.n exists but {INDEX} does not declare it — discovery is index-only, so \
-       this file is compiled by NOTHING. Add `mod {stem} {{}};` at the END of the index."
-    );
-  }
-  for name in &declared {
-    ::std::assert!(
-      on_disk.contains(name),
-      "{INDEX} declares `mod {name} {{}}` but {DIR}/{name}.n does not exist"
-    );
-  }
-  ::std::assert!(!on_disk.is_empty(), "no smoke packs found — the glob or the path is wrong");
+/// Why: the typed Control Catalogs are published vocabulary, and the same index-only rule governs
+/// them. A catalog file its index does not declare would be compiled by nothing: the bundle would
+/// carry no instance, `snapp_toml_parity` would read an absent branch, and a key meant to be
+/// Snapp-only would exist in no layer. The root index must also declare the `catalogs` module itself,
+/// or the whole directory is dead weight.
+#[test]
+fn every_typed_catalog_is_declared_and_the_root_declares_the_catalogs_module() {
+  assert_every_source_is_declared_and_every_declaration_has_a_file(
+    "r14n Spec/1.0.0/catalogs/mod.n.md",
+    "r14n Spec/1.0.0/catalogs",
+  );
+  ::std::assert!(
+    declared_mods("r14n Spec/1.0.0/lib.n.md").iter().any(|m| m == "catalogs"),
+    "r14n Spec/1.0.0/lib.n.md must declare `pub mod catalogs {{}};`, or every typed catalog is compiled by nothing"
+  );
 }
 
 /// Why: the same index-only discovery rule that governs the smoke packs governs the KEYWORD docs,
