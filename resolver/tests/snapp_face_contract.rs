@@ -10,9 +10,8 @@
 //!
 //! `snapp/r14n@<ver>.json` is a shipped artifact, and a consumer reads it as DATA with a
 //! shape, never as text. This file is that shape as types: closed categoricals are enums
-//! (`Strictness`, `LegalReviewStatus`), the N Lang ordered-list encoding is one reader
-//! (`OrderedList`), a control key is a newtype that refuses the empty string, and every
-//! struct refuses a field it does not know. Nothing here greps, hashes or substring-matches
+//! (`Strictness`, `LegalReviewStatus`), a list is a plain JSON array, a control key is a
+//! newtype that refuses the empty string, and every struct refuses a field it does not know. Nothing here greps, hashes or substring-matches
 //! the artifact.
 //!
 //! WHY A TYPED READ AND NOT A STRING CHECK: the committed bundle once carried
@@ -52,48 +51,17 @@
 //! - 2026-12-25: the typed catalog reader (`ControlKind`, `ControlDecl`, `DomainDecl`, `Catalog`,
 //!   `catalog_of`) moved to `tests/common/mod.rs`, verbatim but for `pub` and a `&str` domain,
 //!   because `control_vocabulary.rs` reads catalogs too; this file reads them through `common`.
+//! - 2026-12-28: the engine the Snapp tree now builds on exports a MODULE TREE and plain JSON arrays.
+//!   A smoke pack lives at `smoke_tests.<file>.packs.<name>` (not a flat top-level `packs`), a list is
+//!   an array (not a `~N`-indexed object), and `subject` is a table keyed by subject name whose rows
+//!   are `ControlList`s (not a list of `{key, controls}` rows). `OrderedList` and `SubjectRow` are
+//!   deleted with the shapes they decoded, and the retired `~N` encoding is now a refused shape. The
+//!   `subject` row-count and per-row control-count assertions went with the `min_items` rules the
+//!   type no longer declares (an empty row is "contemplated, requires nothing", not an error).
 
 #![allow(dead_code)]
 
 mod common;
-
-/// A list in the N Lang JSON wire encoding: an object keyed `~0`, `~1`, ... whose KEY ORDER
-/// IS NOT THE LIST ORDER (a sorted map puts `~10` before `~2`), so the index is parsed and
-/// the entries are laid out numerically. A bare JSON array is a different shape and is
-/// refused; so is a gap, a foreign key, and a non-canonical index such as `~01`.
-#[derive(Debug, PartialEq, Eq)]
-struct OrderedList<T>(::std::vec::Vec<T>);
-
-impl<'de, T: ::serde::Deserialize<'de>> ::serde::Deserialize<'de> for OrderedList<T> {
-  fn deserialize<D: ::serde::Deserializer<'de>>(d: D) -> ::std::result::Result<Self, D::Error> {
-    let raw: ::std::collections::BTreeMap<::std::string::String, T> =
-      ::serde::Deserialize::deserialize(d)?;
-    let mut indexed: ::std::vec::Vec<(usize, T)> = ::std::vec::Vec::with_capacity(raw.len());
-    for (key, value) in raw {
-      let digits = key.strip_prefix('~').ok_or_else(|| {
-        <D::Error as ::serde::de::Error>::custom("a list entry key must be `~<index>`")
-      })?;
-      let index: usize = digits.parse().map_err(|_| {
-        <D::Error as ::serde::de::Error>::custom("a list entry index must be a number")
-      })?;
-      if index.to_string() != digits {
-        return ::std::result::Result::Err(<D::Error as ::serde::de::Error>::custom(
-          "a list entry index must be canonical (no leading zeros)",
-        ));
-      }
-      indexed.push((index, value));
-    }
-    indexed.sort_by_key(|(index, _)| *index);
-    for (expected, (index, _)) in indexed.iter().enumerate() {
-      if *index != expected {
-        return ::std::result::Result::Err(<D::Error as ::serde::de::Error>::custom(
-          "list entry indices must run 0..n with no gap",
-        ));
-      }
-    }
-    ::std::result::Result::Ok(Self(indexed.into_iter().map(|(_, value)| value).collect()))
-  }
-}
 
 /// A control key as a pack names it. Never empty. Whether it is DECLARED is the catalog
 /// cross-check's question, below.
@@ -152,7 +120,7 @@ enum LegalReviewStatus {
 #[derive(Debug, ::serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ControlList {
-  controls: OrderedList<ControlKey>,
+  controls: ::std::vec::Vec<ControlKey>,
 }
 
 #[derive(Debug, ::serde::Deserialize)]
@@ -170,13 +138,6 @@ struct PackMeta {
   legal_review: ::std::option::Option<LegalReview>,
 }
 
-#[derive(Debug, ::serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct SubjectRow {
-  key: ::std::string::String,
-  controls: OrderedList<ControlKey>,
-}
-
 /// One pack as the json face carries it. `prohibited` is OPTIONAL (absent = never reviewed),
 /// but a PRESENT value that is not a `ControlList` is an error: `serde(default)` fires only
 /// when the field is missing, never to paper over a malformed one.
@@ -185,14 +146,15 @@ struct SubjectRow {
 struct PolicyPackFace {
   id: PackId,
   meta: PackMeta,
-  subject: OrderedList<SubjectRow>,
+  /// Keyed by subject name; OPTIONAL (a floor-only pack is coherent), and a row may be empty.
+  #[serde(default)]
+  subject: ::std::collections::BTreeMap<::std::string::String, ControlList>,
   legally_required: ControlList,
   #[serde(default)]
   prohibited: ::std::option::Option<ControlList>,
 }
 
-/// The json face: every other top-level key is ignored, `packs` is read through the contract.
-#[derive(::serde::Deserialize)]
+/// The json face's packs, each read through the contract and keyed by its instance name.
 struct FaceDoc {
   packs: ::std::collections::BTreeMap<::std::string::String, PolicyPackFace>,
 }
@@ -210,8 +172,19 @@ fn shipped_face() -> FaceDoc {
     .join("r14n@0.1.0.json");
   let raw =
     ::std::fs::read_to_string(&p).unwrap_or_else(|e| ::std::panic!("read {}: {e}", p.display()));
-  ::serde_json::from_str(&raw)
-    .unwrap_or_else(|e| ::std::panic!("the committed face does not meet the typed contract: {e}"))
+  let doc: ::serde_json::Value = ::serde_json::from_str(&raw)
+    .unwrap_or_else(|e| ::std::panic!("the committed face is not JSON: {e}"));
+  // The engine exports a module tree: a smoke pack lives at `smoke_tests.<file>.packs.<name>`.
+  let mut packs = ::std::collections::BTreeMap::new();
+  for module in doc["smoke_tests"].as_object().expect("the face has no `smoke_tests` module").values() {
+    for (name, pack) in module["packs"].as_object().into_iter().flatten() {
+      let decoded = ::serde_json::from_value(pack.clone()).unwrap_or_else(|e| {
+        ::std::panic!("{name}: the committed face does not meet the typed contract: {e}")
+      });
+      packs.insert(name.clone(), decoded);
+    }
+  }
+  FaceDoc { packs }
 }
 
 /// A valid pack as `serde_json::Value`, with `prohibited` supplied by the caller (`None` omits it).
@@ -219,8 +192,8 @@ fn pack_with(prohibited: ::std::option::Option<::serde_json::Value>) -> ::serde_
   let mut pack = ::serde_json::json!({
     "id": "photo_library",
     "meta": { "strictness": "minimal", "legal_review": { "status": "requires_signoff", "counsel": "TBD" } },
-    "subject": { "~0": { "key": "read", "controls": { "~0": "consent_prompt" } } },
-    "legally_required": { "controls": { "~0": "consent_prompt" } }
+    "subject": { "read": { "controls": ["consent_prompt"] } },
+    "legally_required": { "controls": ["consent_prompt"] }
   });
   if let ::std::option::Option::Some(p) = prohibited {
     pack["prohibited"] = p;
@@ -240,16 +213,12 @@ fn every_shipped_pack_decodes_through_the_typed_contract() {
   let face = shipped_face();
   ::std::assert!(!face.packs.is_empty(), "the face carries no packs");
   for (name, pack) in &face.packs {
+    // An empty floor is a pack that governs nothing, whatever its subject rows say. (A pack with no
+    // subject rows, or an empty row, is valid: the type declares no minimum for either.)
     ::std::assert!(
-      !pack.subject.0.is_empty(),
-      "{name}: a pack needs at least one subject row"
+      !pack.legally_required.controls.is_empty(),
+      "{name}: a shipped pack's floor must not be empty"
     );
-    for row in &pack.subject.0 {
-      ::std::assert!(
-        !row.controls.0.is_empty(),
-        "{name}: a subject row needs at least one control"
-      );
-    }
   }
 }
 
@@ -262,8 +231,8 @@ fn no_pack_requires_a_control_it_also_forbids() {
   for (name, pack) in &face.packs {
     if let ::std::option::Option::Some(forbidden) = &pack.prohibited {
       let required: ::std::collections::BTreeSet<&ControlKey> =
-        pack.legally_required.controls.0.iter().collect();
-      for control in &forbidden.controls.0 {
+        pack.legally_required.controls.iter().collect();
+      for control in &forbidden.controls {
         ::std::assert!(
           !required.contains(control),
           "{name}: requires and forbids {control:?}"
@@ -292,7 +261,7 @@ fn the_photo_library_minimal_pack_forbids_the_full_library() {
     .as_ref()
     .expect("the pack must carry its prohibition");
   ::std::assert_eq!(
-    forbidden.controls.0,
+    forbidden.controls,
     ::std::vec![key("full_library_access")]
   );
 }
@@ -320,10 +289,10 @@ fn a_bare_list_prohibition_is_refused() {
 #[test]
 fn an_empty_prohibition_is_present_and_empty_not_absent() {
   let empty = decode(pack_with(::std::option::Option::Some(
-    ::serde_json::json!({ "controls": {} }),
+    ::serde_json::json!({ "controls": [] }),
   )))
   .expect("an empty ControlList is a valid, meaningful value");
-  ::std::assert_eq!(empty.prohibited.expect("present").controls.0.len(), 0);
+  ::std::assert_eq!(empty.prohibited.expect("present").controls.len(), 0);
   let absent =
     decode(pack_with(::std::option::Option::None)).expect("an absent prohibition is valid");
   ::std::assert!(absent.prohibited.is_none());
@@ -341,36 +310,26 @@ fn a_controllist_without_its_controls_field_does_not_default_to_empty() {
   );
 }
 
-/// Why: the ordered-list encoding keys entries `~0`, `~1`, ...; a sorted map puts `~10` before `~2`, so
-/// reading in key order would reorder controls past ten entries.
+/// Why: a list is a plain JSON array and ARRAY ORDER IS LIST ORDER, so a floor read back out of order
+/// would silently reorder what a pack authored. Positive half of the pairing below.
 #[test]
-fn the_ordered_list_lays_entries_out_by_index_not_by_key_order() {
-  // A sorted map puts `~10` before `~2`; the list order is numeric.
-  let mut map = ::serde_json::Map::new();
-  for i in 0..11 {
-    map.insert(
-      ::std::format!("~{i}"),
-      ::serde_json::Value::String(::std::format!("c{i}")),
-    );
-  }
-  let list: OrderedList<ControlKey> =
-    ::serde_json::from_value(::serde_json::Value::Object(map)).expect("an eleven-entry list");
-  let expected: ::std::vec::Vec<ControlKey> =
-    (0..11).map(|i| key(&::std::format!("c{i}"))).collect();
-  ::std::assert_eq!(list.0, expected);
+fn a_control_list_is_a_plain_array_read_in_authored_order() {
+  let list: ControlList = ::serde_json::from_value(::serde_json::json!({ "controls": ["b", "a", "c"] }))
+    .expect("a plain array of control keys");
+  ::std::assert_eq!(list.controls, ::std::vec![key("b"), key("a"), key("c")]);
 }
 
-/// Why: a malformed list is refused whole, never repaired: a gap would silently drop an entry, `~01` would
-/// alias `~1`, and a bare array is a different shape.
+/// Why: negative half. The earlier engine wrote a list as an object keyed `~0`, `~1`, ...; a decoder that
+/// quietly coerced it would pass on a bundle from an engine this tree no longer targets, and would pass the
+/// positive half above on a face that is not the one this repository ships. Refused whole, never repaired.
 #[test]
-fn the_ordered_list_refuses_a_gap_a_foreign_key_and_a_noncanonical_index() {
+fn the_retired_tilde_index_list_encoding_is_refused_not_coerced() {
   for refused in [
-    ::serde_json::json!({ "~0": "a", "~2": "c" }),
-    ::serde_json::json!({ "first": "a" }),
-    ::serde_json::json!({ "~01": "a" }),
-    ::serde_json::json!(["a"]),
+    ::serde_json::json!({ "controls": { "~0": "a", "~1": "b" } }),
+    ::serde_json::json!({ "controls": { "first": "a" } }),
+    ::serde_json::json!({ "controls": "a" }),
   ] {
-    ::std::assert!(::serde_json::from_value::<OrderedList<ControlKey>>(refused).is_err());
+    ::std::assert!(::serde_json::from_value::<ControlList>(refused).is_err());
   }
 }
 
@@ -388,7 +347,7 @@ fn a_closed_categorical_refuses_an_unknown_token() {
 #[test]
 fn a_field_the_contract_does_not_know_is_refused() {
   let mut pack = pack_with(::std::option::Option::None);
-  pack["prohibted"] = ::serde_json::json!({ "controls": {} });
+  pack["prohibted"] = ::serde_json::json!({ "controls": [] });
   ::std::assert!(decode(pack).is_err());
 }
 
@@ -404,9 +363,8 @@ fn required_keys(pack: &PolicyPackFace) -> ::std::vec::Vec<&ControlKey> {
   pack
     .legally_required
     .controls
-    .0
     .iter()
-    .chain(pack.subject.0.iter().flat_map(|row| row.controls.0.iter()))
+    .chain(pack.subject.values().flat_map(|row| row.controls.iter()))
     .collect()
 }
 
@@ -414,7 +372,7 @@ fn prohibited_keys(pack: &PolicyPackFace) -> ::std::vec::Vec<&ControlKey> {
   pack
     .prohibited
     .iter()
-    .flat_map(|list| list.controls.0.iter())
+    .flat_map(|list| list.controls.iter())
     .collect()
 }
 

@@ -20,11 +20,8 @@
 // baseline that drifted to an unimplemented posture, or claimed a review state no process
 // produces, is the quietest possible regression in this repository.
 //
-// ⚠ COVERAGE BOUNDARY, measured rather than assumed. These types arrive across `@deps`
-// from the r14n framework Snapp, and scalar atom kind is enforced where a type is DECLARED
-// and NOT across a dep boundary. The two inverted tripwires at the tail pin that: they are
-// GREEN while the weakness stands and go RED the moment it is fixed, at which point they
-// should be deleted and replaced with the real assertions they hold the place for.
+// These types arrive across `@deps` from the r14n framework Snapp, so each arm also proves
+// the constraint survives the dependency boundary.
 //
 // NOT LEGAL ADVICE — these arms assert SHAPE, never that any control set is lawful.
 #[cfg(test)]
@@ -110,55 +107,27 @@ mod policy_pack_tests {
 
   #[test]
   subject_row_with_populated_controls {
-    row: <Subject> {
-      key: "telepresence"
+    subject: <ControlList> {
       controls: ["signal_notice", "indicator_mount"]
     }
   }
 
-  // ⚠ NOT A TRIPWIRE — THE DECLARATION IS THE DEFECT.
-  //
-  // `Subject.controls` declares `min_items = 1` in the framework type. That declaration is
-  // WRONG and it is unenforced, which is the only reason nothing has broken. FOUR shipped
-  // packs require an empty subject control list: `minimal/skill_egress` (APPROVED by Scott
-  // 2026-09-30) and the three opt-out `analytics_consent` packs that implement ruling KC-1.
-  //
-  // It is not cosmetic. Under `as_configured` a subject ABSENT from the table fails closed
-  // to the caller's entire universe, so an empty control list is the ONLY way a pack can
-  // say "this subject is contemplated and requires nothing." Omitting the subject says the
-  // opposite. `min_items = 1` therefore forbids the only correct spelling of an opt-out.
-  //
-  // So this arm is a POSITIVE: the shape must stay admissible. If a future compiler starts
-  // enforcing `min_items`, this arm reddens and the fix is to REMOVE `min_items = 1` from
-  // `Subject.controls` in the framework type — never to change these four packs.
+  /// Why: under `as_configured` an ABSENT subject fails closed to the whole universe, so an
+  /// empty list is the only way to say "contemplated, requires nothing". Shipped opt-out packs
+  /// do exactly that.
   #[test]
-  subject_permits_an_empty_control_list_which_min_items_wrongly_forbids {
-    row: <Subject> {
-      key: "telepresence"
+  subject_permits_an_empty_control_list {
+    subject: <ControlList> {
       controls: []
     }
   }
 
-  // ⚠ INVERTED TRIPWIRE — green while `format` goes unenforced, red when it is enforced.
-  //
-  // `Subject.key` declares `format = "^[a-z][a-z0-9_]{0,63}$"` and MEASURED 2026-10-26 the
-  // compiler does not apply it across `@deps`. Unlike `min_items` above, enforcement here
-  // would be CORRECT and welcome: a subject key is matched verbatim by a resolver, so a key
-  // differing by case or punctuation is a row no query will ever find — and under
-  // `as_configured` an unmatched subject fails closed to the caller's whole universe, so the
-  // drift surfaces as silent over-requiring rather than as an error anyone sees.
-  //
-  // The published schema does not catch it either: `subject` is an object with
-  // `additionalProperties` and NO `propertyNames` pattern, so a malformed key validates
-  // there too. Nothing in the stack enforces this today.
-  //
-  // When this reddens, DELETE it and restore the real negative:
-  //   #[test(should_fail = true)] subject_rejects_a_key_outside_the_declared_format
-  #[test]
-  tripwire_key_format_is_unenforced_in_every_layer {
-    row: <Subject> {
-      key: "TelePresence"
-      controls: ["signal_notice"]
+  /// Why: a subject key is matched verbatim by a resolver, so a key differing by case is a
+  /// row no query finds. Its positive partner is the keyed pack below.
+  #[test(should_fail = true)]
+  subject_rejects_a_key_outside_the_declared_format {
+    table: <SubjectTable> {
+      TelePresence: { controls: ["signal_notice"] }
     }
   }
 
@@ -196,10 +165,10 @@ mod policy_pack_tests {
         description: "Least-restrictive floor — only legally-required controls are enforced."
         legal_review: { status: "requires_signoff" counsel: "TBD" }
       }
-      subject: [
-        { key: "local_piggyback", controls: ["attestation"] },
-        { key: "telepresence", controls: ["signal_notice"] }
-      ]
+      subject: {
+        local_piggyback: { controls: ["attestation"] }
+        telepresence: { controls: ["signal_notice"] }
+      }
       legally_required: { controls: ["attestation"] }
     }
   }
@@ -215,38 +184,23 @@ mod policy_pack_tests {
         strictness: "aggressive"
         legal_review: { status: "not_required" }
       }
-      subject: [
-        { key: "telepresence", controls: ["signal_notice"] }
-      ]
+      subject: {
+        telepresence: { controls: ["signal_notice"] }
+      }
       legally_required: { controls: ["signal_notice"] }
       prohibited: { controls: ["secret_value_in_agent_context"] }
     }
   }
 
-  // ⚠ INVERTED TRIPWIRE, and an OPEN QUESTION I am not answering by assertion.
-  //
-  // `PolicyPack.subject` declares `min_items = 1` and the compiler does not enforce it
-  // (measured 2026-10-26). Whether it SHOULD is genuinely unsettled, which is why this is a
-  // tripwire and not a verdict:
-  //   - Under `as_configured`, a pack with no subject row makes EVERY query fail closed to
-  //     the caller's whole universe — a pack that over-requires everywhere while looking
-  //     authored. That argues for enforcing it.
-  //   - Under `minimal`, subject tables are IGNORED and only the floor resolves, so a
-  //     floor-only pack with no subjects is perfectly coherent. That argues against.
-  // The constraint is declared per-type, but its correctness depends on the POSTURE, which
-  // the type cannot see. No shipped pack has an empty subject table, so nothing forces the
-  // question today.
-  //
-  // When this reddens, decide the question before deleting it: either restore the negative
-  // arm, or remove `min_items = 1` from `PolicyPack.subject`.
+  /// Why: `subject` is optional, as in the published schema — under `minimal` the table is
+  /// ignored and a floor-only pack is complete.
   #[test]
-  tripwire_empty_subject_table_is_unenforced_and_its_correctness_is_open {
+  policy_pack_may_carry_only_a_floor {
     pack: <PolicyPack> {
       meta: {
-        strictness: "aggressive"
+        strictness: "minimal"
         legal_review: { status: "not_required" }
       }
-      subject: []
       legally_required: { controls: ["attestation"] }
     }
   }
@@ -256,18 +210,17 @@ mod policy_pack_tests {
   #[test(should_fail = true)]
   policy_pack_requires_its_meta {
     pack: <PolicyPack> {
-      subject: [
-        { key: "telepresence", controls: ["signal_notice"] }
-      ]
+      subject: {
+        telepresence: { controls: ["signal_notice"] }
+      }
       legally_required: { controls: ["signal_notice"] }
     }
   }
 
   // ⚠ THE ONE-LETTER RENAME, pinned. `subject` was `subjects` until 2026-10-16, and that
   // single letter was the whole reason a consumer had to PROJECT the emitted bundle before
-  // anything could validate it against the published pack schema. This arm flips a required
-  // field's PRESENCE (writing `subjects` leaves `subject` absent), so it is a value flip,
-  // not a declaration flip. It goes red if the rename is ever reverted.
+  // anything could validate it against the published pack schema. A pack admits no field it
+  // does not declare, so this goes red if the rename is ever reverted.
   #[test(should_fail = true)]
   policy_pack_rejects_the_pre_rename_plural_subjects {
     pack: <PolicyPack> {
@@ -275,9 +228,9 @@ mod policy_pack_tests {
         strictness: "aggressive"
         legal_review: { status: "not_required" }
       }
-      subjects: [
-        { key: "telepresence", controls: ["signal_notice"] }
-      ]
+      subjects: {
+        telepresence: { controls: ["signal_notice"] }
+      }
       legally_required: { controls: ["signal_notice"] }
     }
   }
@@ -295,25 +248,9 @@ mod policy_pack_tests {
     }
   }
 
-  // ── INVERTED TRIPWIRES — green while a known weakness stands ─────────────────
-  //
-  // Measured: scalar atom kind is enforced where a type is DECLARED and NOT across a
-  // `@deps` boundary. These two arms assert the WEAKNESS, so they are green today and go
-  // RED the moment the compiler tightens. When one reddens, DELETE it and replace it with
-  // the real assertion named in its comment — do not "fix" it by loosening the arm.
-
-  // Holds the place for: `subject.key` rejects a non-string.
-  #[test]
-  tripwire_atom_kind_on_key_is_unenforced_across_deps {
-    row: <Subject> {
-      key: 7
-      controls: ["attestation"]
-    }
-  }
-
-  // Holds the place for: `last_reviewed_against_guidance` rejects a non-date.
-  #[test]
-  tripwire_atom_kind_on_a_date_is_unenforced_across_deps {
+  /// Why: an approval nobody can age is indistinguishable from one that never expires.
+  #[test(should_fail = true)]
+  pack_meta_rejects_a_non_date_guidance_date {
     meta: <PackMeta> {
       strictness: "aggressive"
       legal_review: { status: "not_required" }

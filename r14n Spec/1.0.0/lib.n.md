@@ -13,8 +13,9 @@ r14n Snapp (mirrors the Taxa / Raconteur / Nimble gold-standard root index).
 ## Module Declarations
 
 ```nlang
-mod R14N_SPEC {};
+pub mod R14N_SPEC {};
 mod smoke_tests {};
+pub @use R14N_SPEC::* {}
 ```
 
 `smoke_tests` is declared LAST and deliberately: the type definitions it instantiates must load

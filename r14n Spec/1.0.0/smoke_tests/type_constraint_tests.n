@@ -33,8 +33,7 @@ mod type_constraint_tests {
 
   #[test]
   subject_resolves {
-    subject: <Subject> {
-      key: "telepresence"
+    subject: <ControlList> {
       controls: ["signal_notice"]
     }
   }
@@ -74,10 +73,20 @@ mod type_constraint_tests {
     }
   }
 
+  /// Why: the row name is the subject a resolver matches verbatim; this is the positive
+  /// partner of the refusal below.
+  #[test]
+  subject_table_accepts_a_conforming_key {
+    table: <SubjectTable> {
+      telepresence: { controls: ["signal_notice"] }
+    }
+  }
+
+  /// Why: a row no query can find fails closed silently, as over-requiring.
   #[test(should_fail = true)]
-  subject_missing_key {
-    subject: <Subject> {
-      controls: ["signal_notice"]
+  subject_table_rejects_a_key_outside_the_pattern {
+    table: <SubjectTable> {
+      Telepresence: { controls: ["signal_notice"] }
     }
   }
 
@@ -97,14 +106,6 @@ mod type_constraint_tests {
     }
   }
 
-  #[test(should_fail = true)]
-  subject_key_is_not_a_string {
-    subject: <Subject> {
-      key: 1
-      controls: []
-    }
-  }
-
   // ── Control membership — previously unassertable, now the point ─────────────
   //
   // A populated `atom = list` + `items { atom = str }` prop could not be asserted in the
@@ -115,28 +116,16 @@ mod type_constraint_tests {
 
   #[test]
   populated_control_list_resolves {
-    subject: <Subject> {
-      key: "telepresence"
+    subject: <ControlList> {
       controls: ["signal_notice", "indicator_mount", "aph_mandate_principal_signed"]
     }
   }
 
-  // ⚠ INVERTED TRIPWIRE — this asserts the CURRENT, WRONG behaviour on purpose.
-  //
-  // `controls` is `atom = list` + `items { atom = str }`, so a non-string item should be
-  // refused. It is not: the node below compiles, here, with the type declared locally.
-  // Scalar atom kind IS enforced (see the two arms above), so this is specific to list
-  // ITEMS rather than a general absence of atom checking.
-  //
-  // Written as a positive test so the suite is GREEN while the gap exists and turns RED
-  // the day the compiler starts refusing it — at which point delete this and restore the
-  // `should_fail = true` arm it replaced. A failing test that everyone learns to ignore
-  // reports nothing; a passing one that will fail on a fix reports exactly once, to
-  // whoever is holding the fix.
-  #[test]
-  list_item_atom_kind_is_unenforced_today {
-    subject: <Subject> {
-      key: "telepresence"
+  /// Why: a control key is matched as text; a non-string list item would never match and
+  /// would silently drop a requirement.
+  #[test(should_fail = true)]
+  subject_rejects_a_non_string_control {
+    subject: <ControlList> {
       controls: ["signal_notice", 7]
     }
   }
@@ -217,19 +206,11 @@ mod type_constraint_tests {
     }
   }
 
-  // ⚠ INVERTED TRIPWIRE — green while the regex prop pattern goes UNENFORCED.
-  //
-  // MEASURED 2026-10-26: this was authored as `should_fail = true` on the reasoning above,
-  // and it FAILED — `SignalNotice` compiled into a `ControlTable` despite not matching
-  // `^[a-z][a-z0-9_]{0,63}$`, with no wildcard arm declared. So a regex PROP PATTERN is no
-  // more enforced than a `format` FACET, and the design claim it was testing was false.
-  // Correcting the claim rather than deleting the evidence.
-  //
-  // When this reddens, the compiler enforces prop patterns: restore
-  // `#[test(should_fail = true)]`, and drop the key-format assertion from
-  // `tools/tests/catalog_integrity.rs` that currently stands in for it.
-  #[test]
-  tripwire_control_table_key_regex_is_unenforced {
+  /// Why: a control key is long-lived audit evidence with one spelling. The type refuses a
+  /// key outside the pattern; the published TOML catalogs are checked separately by
+  /// `tools/tests/catalog_integrity.rs`, which never passes through this type.
+  #[test(should_fail = true)]
+  control_table_rejects_a_key_outside_the_pattern {
     table: <ControlTable> {
       SignalNotice: {
         kind: "obligation"
@@ -634,17 +615,10 @@ mod type_constraint_tests {
     }
   }
 
-  // ⚠ INVERTED TRIPWIRE — green while `min_props` goes UNENFORCED on a NESTED empty table.
-  //
-  // MEASURED 2026-10-30: `min_props = 1` on `FrameworkLinks` refuses an empty table instantiated
-  // directly (`framework_links_reject_an_empty_table`), and does NOT refuse `frameworks: {}`
-  // nested inside a ControlDef. The schema's minProperties carries the nested case.
-  //
-  // When this reddens, restore `#[test(should_fail = true)]`.
-  /// Why: pins that an empty nested `frameworks` table is NOT refused by the type, so a reader
-  /// does not assume the direct-instance arm above covers the shape a published catalog has.
-  #[test]
-  tripwire_empty_frameworks_nested_in_a_control_def_is_unenforced {
+  /// Why: an empty `frameworks` table reads as answered while naming nothing, in the nested
+  /// shape a published catalog has.
+  #[test(should_fail = true)]
+  control_def_rejects_an_empty_frameworks_table {
     def: <ControlDef> {
       kind: "obligation"
       title: "Recording-consent attestation"
@@ -833,16 +807,10 @@ mod type_constraint_tests {
     }
   }
 
-  // ⚠ INVERTED TRIPWIRE — green while `min_props` goes UNENFORCED on a NESTED empty table.
-  //
-  // MEASURED 2026-10-30: `min_props = 1` on `ExercisedDomains` refuses an empty table
-  // instantiated directly (`exercised_domains_reject_an_empty_table`) and does NOT refuse
-  // `exercises: {}` nested inside a SnappCompliance. A schema's minProperties carries the nested
-  // case. When this reddens, restore `#[test(should_fail = true)]`.
-  /// Why: pins that an empty nested `exercises` table is NOT refused by the type, so the
-  /// direct-instance arm is not mistaken for coverage of the shape a Snapp actually writes.
-  #[test]
-  tripwire_empty_exercises_nested_in_snapp_compliance_is_unenforced {
+  /// Why: an empty `exercises` table in the shape a Snapp writes would declare a compliance
+  /// block that names no activity.
+  #[test(should_fail = true)]
+  snapp_compliance_rejects_an_empty_exercises_table {
     declaration: <SnappCompliance> {
       exercises: { }
       data_classes: []
@@ -880,24 +848,19 @@ mod type_constraint_tests {
     }
   }
 
-  // ⚠ INVERTED TRIPWIRE — green while a NON-STRING `data_classes` item goes UNENFORCED. The same
-  // list-ITEM gap `list_item_atom_kind_is_unenforced_today` pins for `Subject.controls`: scalar
-  // atom kind is enforced, list items are not. When this reddens, restore
-  // `#[test(should_fail = true)]`.
-  /// Why: pins that the atom kind of a `data_classes` item is NOT enforced by the type.
-  #[test]
-  tripwire_non_string_data_class_is_unenforced {
+  /// Why: data classes are tokens matched as text; a non-string item names no class.
+  #[test(should_fail = true)]
+  snapp_compliance_rejects_a_non_string_data_class {
     declaration: <SnappCompliance> {
       exercises: { recording_consent: { subjects: ["telepresence"] } }
       data_classes: [7]
     }
   }
 
-  // ⚠ INVERTED TRIPWIRE — green while a NON-STRING `subjects` item goes UNENFORCED (same cause
-  // as above). When this reddens, restore `#[test(should_fail = true)]`.
-  /// Why: pins that the atom kind of an `ExercisedDomain.subjects` item is NOT enforced.
-  #[test]
-  tripwire_non_string_subject_is_unenforced {
+  /// Why: a subject is matched verbatim by a resolver; a non-string item would be a row no
+  /// query finds.
+  #[test(should_fail = true)]
+  exercised_domain_rejects_a_non_string_subject {
     entry: <ExercisedDomain> {
       subjects: ["telepresence", 7]
     }

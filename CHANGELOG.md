@@ -12,6 +12,51 @@ History banner in the spec for normative changes), rather than forking a version
 
 ## [0.1.0-draft]
 
+### Changed (revision 2026-12-28 — the typed Snapp tree is re-proved and re-emitted on `nlang 0.1.0-dev (7b7df75ef 2026-12-15)`)
+
+No catalog key, pack, schema or spec text changes in this revision. The published TOML wire is
+untouched, and `resolver/tests/snapp_toml_parity.rs` is the proof that the typed copy and the TOML
+copy of a pack still agree. What changes is the typed Snapp tree and the committed artifacts emitted
+from it, because the engine they build on is stricter.
+
+- **The emitted bundle has a new shape.** It is a nested module tree and a list is a plain JSON
+  array. A pack lives at `smoke_tests.<file>.packs.<name>`, a pack's `subject` is an object keyed by
+  subject name whose values are `{controls: [...]}`, and `legally_required` is `{controls: [...]}`.
+  The earlier engine emitted flat top-level `packs` and `~N`-indexed objects for lists. The
+  baselines bundle references the framework instead of embedding it (37310 to 3929 bytes), and
+  `baselines/1.0.0/lib.n.md` pins the framework `.nbin`, because a `.json` is not a `@deps` target
+  (COMP-059). A consumer that read the old shape must read the new one; the `~N` form is refused,
+  not coerced, by `resolver/tests/snapp_face_contract.rs`.
+- **The type `Subject` is replaced** by `SubjectTable` (a table keyed by subject name, pattern
+  `^[a-z][a-z0-9_]{0,63}$`) of `ControlList`. `PolicyPack.subject` is optional. The two `min_items`
+  rules are removed, because the engine now enforces them and they would refuse shipped packs: a
+  floor-only `minimal` pack, and the four packs that require an empty subject control list.
+- **Visibility is explicit.** Types are `pub blocks`, modules are `pub mod`, and the index
+  re-exports with `pub @use <module>::* {}`. The licence is the enum `<$::License::Apache2_0>`.
+- **The suites are re-measured**: the type-constraint suite 86 of 86, the baselines suite 26 of 26.
+  Nine tripwires that pinned a gap are gone, five in the type-constraint suite (the control-table
+  key pattern, an empty `frameworks` table, an empty `exercises` table, a non-string data class, a
+  non-string subject) and four in the baselines suite (the subject key pattern, the empty subject
+  table, and scalar atom kind on a key and on a date). Each went red because the engine began
+  refusing what it pinned, and was replaced by the refusal itself (for example
+  `control_def_rejects_an_empty_frameworks_table`, `subject_rejects_a_key_outside_the_declared_format`,
+  `pack_meta_rejects_a_non_date_guidance_date`); the empty-subject-table one went with the
+  `min_items` it pinned. The two
+  baselines arms that were RED by design, the closure of `additional_props = false` across a
+  dependency, are green. Six tripwires remain, each named `tripwire_*` in `smoke_tests/type_constraint_tests.n`. The data-class and
+  compliance keyword documents carry the dated re-measurement and no longer say the closure fails
+  across a dependency.
+- **Three readers changed to read the new shape, and no assertion was weakened.**
+  `tools/tests/snapp_drift_gate.rs` reads `pub mod` and `pub @use NAME::* {}` and finds each pack
+  under its module path; `tools/tests/snapp_data_classes.rs` pins `pub blocks` and a public
+  definition in the bundle; `resolver/tests/snapp_toml_parity.rs` reads the keyed subject and the
+  array floor. The parity test also gains a strength it lacked: it compared the floor at the wrong
+  level, so it was equal vacuously, and it now asserts the floor is non-empty before comparing.
+  `snapp_face_contract.rs` drops the row-count assertions on `subject` that only existed because of
+  the removed `min_items`.
+- Reproducible emit: `SOURCE_DATE_EPOCH=1794185332`, the commit time of the Snapp sources, so a
+  no-op re-export is byte-identical.
+
 ### Added (revision 2026-12-25 — the merged gate: a counsel gate, a typed control vocabulary, the `snapp_egress` catalog, and the surface a diverged copy of the engine depended on)
 
 - **A new catalog, `snapp_egress`**, declaring one key, `snapp_http_egress_denied` (obligation). It

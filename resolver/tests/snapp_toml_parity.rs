@@ -209,7 +209,8 @@ fn the_two_in_repo_copies_of_health_aggressive_agree() {
   let fw_raw = ::std::fs::read_to_string(common::repo_root().join("snapp").join("r14n@0.1.0.json"))
     .expect("framework bundle");
   let fw: ::serde_json::Value = ::serde_json::from_str(&fw_raw).expect("framework bundle JSON");
-  let a = &fw["packs"]["health_aggressive"];
+  // The engine exports a module tree: a smoke-test pack lives under its own file.
+  let a = &fw["smoke_tests"]["policies__health_aggressive"]["packs"]["health_aggressive"];
   let packs = snapp_packs();
   let b = &packs["HEALTH_AGGRESSIVE"];
   ::std::assert!(!a.is_null() && !b.is_null(), "both copies must be present to compare");
@@ -219,31 +220,26 @@ fn the_two_in_repo_copies_of_health_aggressive_agree() {
     b["meta"]["strictness"].as_str(),
     "strictness disagrees"
   );
+  // `legally_required` is a `ControlList` — `{ controls: [..] }` — so the list is one level down.
+  // Read a level up, both sides came back empty and this compared nothing; pin that it did not.
+  let (a_floor, b_floor) = (denumber(&a["legally_required"]["controls"]), denumber(&b["legally_required"]["controls"]));
+  ::std::assert!(!a_floor.is_empty(), "the smoke-test copy's floor read back empty — the path moved");
   ::std::assert_eq!(
-    denumber(&a["legally_required"]),
-    denumber(&b["legally_required"]),
+    a_floor, b_floor,
     "the floor disagrees between the smoke-test copy and the baselines copy"
   );
 
-  // Instance form: `subjects` is a list of `{key, controls}` rows. Keyword form: a map.
-  let mut a_subjects: ::std::vec::Vec<(::std::string::String, ::std::vec::Vec<::std::string::String>)> =
-    ::std::vec::Vec::new();
-  for row in denumber_values(&a["subject"]) {
-    let key = row["key"].as_str().unwrap_or_default();
-    a_subjects.push((::std::string::String::from(key), denumber(&row["controls"])));
-  }
-  a_subjects.sort();
-
-  let mut b_subjects: ::std::vec::Vec<(::std::string::String, ::std::vec::Vec<::std::string::String>)> =
-    b["subject"]
+  // Both copies carry `subject` as a table keyed by subject name, each row a `ControlList`.
+  let subjects = |pack: &::serde_json::Value| {
+    let mut rows: ::std::vec::Vec<(::std::string::String, ::std::vec::Vec<::std::string::String>)> = pack["subject"]
       .as_object()
-      .map(|m| {
-        m.iter()
-          .map(|(k, v)| (k.clone(), denumber(&v["controls"])))
-          .collect()
-      })
+      .map(|m| m.iter().map(|(k, v)| (k.clone(), denumber(&v["controls"]))).collect())
       .unwrap_or_default();
-  b_subjects.sort();
+    rows.sort();
+    rows
+  };
+  let (a_subjects, b_subjects) = (subjects(a), subjects(b));
+  ::std::assert!(!a_subjects.is_empty(), "the framework's copy carries no subject rows — the table moved");
 
   ::std::assert_eq!(
     a_subjects, b_subjects,

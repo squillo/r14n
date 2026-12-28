@@ -12,11 +12,13 @@
 // declared and NOT across a dep boundary.
 //
 // MEASURED 2026-11-08 (`nlang 0.1.0-dev (12c4c7fea 2026-11-01)`): `SnappCompliance` RESOLVES here (a
-// missing required prop is refused), and `additional_props = false` does NOT cross the dependency: an
-// undeclared class key and an undeclared top-level prop both compile. The two arms that say so are
-// `should_fail` arms and are RED. They stay RED until the compiler carries the closure across a
-// dependency; they are not inverted, ignored or deleted, because a consumer of a declaration has to
-// know the closure is missing, and the keyword document tells it to check the keys itself meanwhile.
+// missing required prop is refused), and `additional_props = false` did NOT cross the dependency: an
+// undeclared class key and an undeclared top-level prop both compiled. The two arms that said so were
+// `should_fail` arms and were RED, kept un-inverted so a consumer would know the closure was missing.
+//
+// MEASURED 2026-12-28 (`nlang 0.1.0-dev (7b7df75ef 2026-12-15)`): BOTH closures now hold across the
+// dependency, the two arms are GREEN, and all four arms pass. They are real assertions now, not
+// tripwires; the keyword document's advice to check the keys by hand is out of date on this engine.
 //
 // Every negative flips ONE value (a misspelled class key), never a declaration, and the positive is
 // paired with it, because an unresolvable `<Type>` makes a positive arm pass unconditionally.

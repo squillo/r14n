@@ -5,7 +5,7 @@
   "description": "Squillo r14n Framework: Regulatory Localization Pack Specification (RLPS) — (regulatory-profile × jurisdiction × subject) → required compliance controls, fail-closed.",
   "author": "Scott Wyatt <legal@squillo.com>",
   "authors": [],
-  "license": "Apache-2.0",
+  "license": "<$::License::Apache2_0>",
   "tags": [],
   "framework": "r14n",
   "src_dir": "./",

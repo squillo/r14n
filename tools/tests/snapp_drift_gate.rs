@@ -50,12 +50,15 @@ fn sha256_hex(rel_path: &::std::path::Path) -> ::std::string::String {
   digest.iter().map(|b| ::std::format!("{b:02x}")).collect()
 }
 
-/// `mod NAME {};` declarations in an index, in declaration order.
+/// `mod NAME {};` and `pub mod NAME {};` declarations in an index, in declaration order. The
+/// engine this tree builds on makes everything private by default, so an index that a dependent
+/// must see through declares its modules `pub`; both spellings declare the same file.
 fn declared_mods(index_rel: &str) -> ::std::vec::Vec<::std::string::String> {
   common::read(index_rel)
     .lines()
     .filter_map(|line| {
       let t = line.trim();
+      let t = t.strip_prefix("pub ").unwrap_or(t);
       let rest = t.strip_prefix("mod ")?;
       let name = rest.split_whitespace().next()?;
       // Only a bare `mod NAME {};` declaration — not `mod * { … }` re-exports.
@@ -70,14 +73,17 @@ fn declared_mods(index_rel: &str) -> ::std::vec::Vec<::std::string::String> {
     .collect()
 }
 
-/// `pub @use NAME {}` re-exports in an index, in order. A `mod` declaration compiles a file; only
-/// a re-export makes what it defines visible to a Snapp that `@deps` this one.
+/// `pub @use NAME::* {}` re-exports in an index, in order. A `mod` declaration compiles a file; only
+/// a re-export makes what it defines visible to a Snapp that `@deps` this one. The engine this tree
+/// builds on re-exports a module's CONTENTS, so the spelling carries `::*`; the bare `pub @use NAME {}`
+/// of the earlier engine names the same module and is still read.
 fn reexported_mods(index_rel: &str) -> ::std::vec::Vec<::std::string::String> {
   common::read(index_rel)
     .lines()
     .filter_map(|line| {
       let rest = line.trim().strip_prefix("pub @use ")?;
-      ::std::option::Option::Some(::std::string::String::from(rest.split_whitespace().next()?))
+      let name = rest.split_whitespace().next()?;
+      ::std::option::Option::Some(::std::string::String::from(name.strip_suffix("::*").unwrap_or(name)))
     })
     .collect()
 }
@@ -213,23 +219,39 @@ fn the_framework_bundle_carries_every_declared_pack_and_agrees_with_its_filename
   // Instance names come from the sources, not the filenames: the index declares files
   // (`policies__health_aggressive`) and the bundle keys packs by the instance inside the
   // file (`health_aggressive`). Comparing those sets directly reports every pack missing.
-  let packs = doc["packs"].as_object().expect("bundle has no `packs` object");
+  //
+  // The engine exports a module tree, so a pack lives under its own file: `smoke_tests.<stem>.packs.
+  // <name>`. Looking it up there, not in one flat map, also pins each pack to the file that declares it.
+  let smoke = doc["smoke_tests"].as_object().expect("bundle has no `smoke_tests` module");
+  let mut checked = 0usize;
   for stem in declared_mods("r14n Spec/1.0.0/smoke_tests/mod.n.md") {
     let src = common::read(&::std::format!("r14n Spec/1.0.0/smoke_tests/{stem}.n"));
-    for line in src.lines() {
-      // `  name: <PolicyPack> {` — the typed instance declaration.
-      if let ::std::option::Option::Some((lhs, rhs)) = line.split_once(':') {
-        if rhs.trim_start().starts_with('<') && rhs.contains("PolicyPack") {
-          let name = lhs.trim();
-          ::std::assert!(
-            packs.contains_key(name),
-            "{stem}.n declares pack `{name}` but it is absent from the emitted bundle — \
-             the source moved and the emit did not follow. Re-export."
-          );
-        }
-      }
+    // `  name: <PolicyPack> {` — the typed instance declaration. A file with none (the
+    // type-constraint suite declares no pack) has nothing to find in the bundle.
+    let names: ::std::vec::Vec<&str> = src
+      .lines()
+      .filter_map(|line| line.split_once(':'))
+      .filter(|(_, rhs)| rhs.trim_start().starts_with('<') && rhs.contains("PolicyPack"))
+      .map(|(lhs, _)| lhs.trim())
+      .collect();
+    if names.is_empty() {
+      continue;
+    }
+    let packs = smoke
+      .get(&stem)
+      .and_then(|m| m["packs"].as_object())
+      .unwrap_or_else(|| ::std::panic!("{BUNDLE} has no `smoke_tests.{stem}.packs` — the source moved and the emit did not follow. Re-export."));
+    for name in names {
+      ::std::assert!(
+        packs.contains_key(name),
+        "{stem}.n declares pack `{name}` but it is absent from the emitted bundle — \
+         the source moved and the emit did not follow. Re-export."
+      );
+      checked += 1;
     }
   }
+  // A walk that finds nothing passes anything: pin that it found the packs.
+  ::std::assert!(checked > 0, "no PolicyPack instance found in the smoke tests — the parser or the path moved");
 }
 
 /// `<key>` followed by optional spaces, then `=` or `:`, then the value.

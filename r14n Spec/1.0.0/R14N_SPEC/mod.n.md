@@ -16,8 +16,8 @@ keywords (mirrors the Taxa gold standard).
 ## Module Declarations
 
 ```nlang
-mod R14N {};
-mod R14N_SPEC_KEYWORDS {};
+pub mod R14N {};
+pub mod R14N_SPEC_KEYWORDS {};
 ```
 
 ## Public Re-exports
@@ -25,8 +25,6 @@ mod R14N_SPEC_KEYWORDS {};
 All keywords are re-exported at the root level to maintain backwards compatibility:
 
 ```nlang
-mod * {
-  pub @use R14N {}
-  pub @use R14N_SPEC_KEYWORDS {}
-}
+pub @use R14N::* {}
+pub @use R14N_SPEC_KEYWORDS::* {}
 ```

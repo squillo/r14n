@@ -33,7 +33,7 @@ A Policy Pack is a typed N Lang document declaring the required compliance contr
 
 **How Policy Packs Work:**
 1. **Domain + Profile**: the domain (`health`, `smart_home`, `recording_consent`, …) is NOT a field of the pack. RLPS §2.2 puts it in the PATH — on disk a pack is `<domain>.r14n.toml` under its profile directory, and in an emitted bundle the pack's declaration name is its key. Carrying it in the body too made the emitted node fail the published schema, which forbids unknown top-level keys, for data every reader already had. `strictness` is the dial (`aggressive` / `as_configured` / `minimal`).
-2. **Subject Table**: `subject` is the per-facet required-control table. The keyword form emits it as a KEYED MAP (`subject { read { controls = [...] } }`), which is exactly the published pack schema's `subject` object-of-`control_list` — singular and map-shaped on purpose, so the emitted bytes need no projection to validate. `key` is the facet (`read`, `write`, `control`, …); `controls` is the required opaque control keys for that facet.
+2. **Subject Table**: `subject` is the per-facet required-control table. The keyword form emits it as a KEYED MAP (`subject { read { controls = [...] } }`), which is exactly the published pack schema's `subject` object-of-`control_list` — singular and map-shaped on purpose, so the emitted bytes need no projection to validate. The row name is the facet (`read`, `write`, `control`, …); `controls` is the required opaque control keys for that facet.
 3. **Legally-Required Floor**: `legally_required` is the control list enforced under `minimal` strictness / when no subject row matches.
 4. **Defaults**: `strictness` and `legal_review_status` are inherited from `R14N.n` when omitted.
 5. **Fold Position**: base declaration vs tighten-only overlay is decided by ledger position, not syntax.
@@ -47,10 +47,10 @@ A Policy Pack is a typed N Lang document declaring the required compliance contr
 
 ## Object Blocks
 
-The keyword and its types are defined as follows. Per the N Language Book, `3. Reference/8. Items/8. Blocks, Props.md`: a `blocks` definition with `props` is a complete type; block references use `type = <T>`; closed string sets use `values`; a list-of-blocks prop uses `atom = list` + `items { type = <T> }`; `min_items` bounds a list. This shape mirrors the Taxa `ClassifierSpec` gold standard (scalars + lists-of-blocks — the compilable wire form; NO map-of-blocks).
+The keyword and its types are defined as follows. Per the N Language Book, `3. Reference/8. Items/8. Blocks, Props.md`: a `blocks` definition with `props` is a complete type; block references use `type = <T>`; closed string sets use `values`; a list-of-blocks prop uses `atom = list` + `items { type = <T> }`; `min_items` bounds a list; a keyed table is a block whose prop is a regex pattern (`SubjectTable`).
 
 ```nlang
-blocks "policies" {
+pub blocks "policies" {
   atom        = list
   description = "{Policies} Object Block — regulatory policy pack ledger"
   blocks * {
@@ -58,7 +58,7 @@ blocks "policies" {
   }
 }
 
-pub mod * blocks "PolicyPack" {
+pub blocks "PolicyPack" {
   atom        = list
   description = "{PolicyPack} Object Block — one (profile × domain) control-prescription"
 
@@ -74,11 +74,9 @@ pub mod * blocks "PolicyPack" {
       description = "Posture + review provenance. NESTED rather than flattened so the typed source mirrors the published pack's `[meta]` / `[meta.legal_review]` tables: a flat `legal_review_status` cannot round-trip to `[meta.legal_review] status` without a projection rule, and a projection rule is a place for the two to disagree."
       priority    = 3
     }
-    subject {
-      atom        = list
-      items       { type = <Subject> }
-      min_items   = 1
-      description = "Per-subject required-control table. SINGULAR to match the published pack schema, whose `subject` is an object of `control_list` — which is exactly what the keyword form already emits. It was `subjects` until 2026-10-16, and that one letter was the whole reason a consumer had to project the emitted bundle before anything could validate it."
+    subject? {
+      type        = <SubjectTable>
+      description = "Per-subject required-control table, keyed by subject. SINGULAR to match the published pack schema, whose `subject` is an object of `control_list`. OPTIONAL there and here: a pack with only a `legally_required` floor is complete."
       priority    = 7
     }
     legally_required {
@@ -94,7 +92,7 @@ pub mod * blocks "PolicyPack" {
   }
 }
 
-pub mod * blocks "PackMeta" {
+pub blocks "PackMeta" {
   atom        = list
   description = "{PackMeta} Object Block — the pack's posture and its review provenance"
 
@@ -145,7 +143,7 @@ pub mod * blocks "PackMeta" {
   }
 }
 
-pub mod * blocks "LegalReview" {
+pub blocks "LegalReview" {
   atom        = list
   description = "{LegalReview} Object Block — counsel-review provenance for one pack"
 
@@ -175,26 +173,21 @@ pub mod * blocks "LegalReview" {
   }
 }
 
-pub mod * blocks "Subject" {
+pub blocks "SubjectTable" {
   atom        = list
-  description = "{Subject} Object Block — one capability facet and its required controls"
+  description = "{SubjectTable} Object Block — gate subject keys to their required controls, keyed by the subject itself"
 
   props {
-    key {
-      atom        = str
-      format      = "^[a-z][a-z0-9_]{0,63}$"
-      description = "Gate subject key (capability facet: read, write, control, enumerate, …)"
-    }
-    controls {
-      atom        = list
-      items       { atom = str }
-      min_items   = 1
-      description = "Required opaque control keys for this subject (the gate owns polarity)"
+    // The subject key IS the prop name (capability facet: read, write, control, …), so
+    // its shape is enforced by a REGEX PROP PATTERN with no wildcard arm, as ControlTable.
+    /^[a-z][a-z0-9_]{0,63}$/ {
+      type        = <ControlList>
+      description = "One subject's required controls. An EMPTY list means the subject is contemplated and requires nothing."
     }
   }
 }
 
-pub mod * blocks "ControlList" {
+pub blocks "ControlList" {
   atom        = list
   description = "{ControlList} Object Block — a named list of control keys, as a TABLE"
 
@@ -217,15 +210,14 @@ pub mod * blocks "ControlList" {
 | `summary` | `string?` | — | OPTIONAL: human-readable description |
 | `legal_review_status` | `string` | `"not_required"` | Closed set: `draft`, `requires_signoff`, `not_required` |
 | `legal_review_counsel` | `string?` | — | OPTIONAL: reviewing counsel of record |
-| `subjects` | `list<Subject>` | — | REQUIRED: min 1 subject row |
+| `subject` | `SubjectTable?` | — | OPTIONAL: rows keyed by subject, `^[a-z][a-z0-9_]{0,63}$` |
 | `legally_required` | `list<string>` | — | Floor controls (minimal / no-match) |
 
-### Fixed Fields — `Subject`
+### Fixed Fields — a `subject` row (`ControlList`)
 
 | Field | Type | Description |
 |---|---|---|
-| `key` | `string` | REQUIRED: facet id; lowercase snake_case |
-| `controls` | `list<string>` | REQUIRED: min 1 required control key |
+| `controls` | `list<string>` | REQUIRED: required control keys; may be empty |
 
 ---
 

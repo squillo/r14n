@@ -6,7 +6,8 @@ name: "r14n Baseline Policy Packs"
 
 Squillo's own regulatory-policy baselines (`aggressive` / `minimal`), authored as a
 consumer Snapp that `@deps` the r14n framework (its `policies` keyword + `PolicyPack`
-/ `Subject` type blocks fold in through the dep). Emitted via `nlang export -f json`
+/ `SubjectTable` / `ControlList` type blocks fold in through the dep; the dep is the
+`.nbin`, because a `.json` is not a `@deps` target, COMP-059). Emitted via `nlang export -f json`
 to an ABI-consumable dist that the Squillo OS regulatory-policy engine reads through the N Lang ABI.
 
 **NOT LEGAL ADVICE** — Squillo's own `aggressive`/`minimal` posture only; jurisdiction
@@ -15,8 +16,8 @@ packs are counsel-gated and held out.
 ```nlang
 @deps "r14n@0.1.0" {
   use { $::* }
-  from      = "../../snapp/r14n@0.1.0.json"
-  integrity = "sha256-ed9c71b51bb8abd3c79606b2c2fe602f6c7f3ca40be7d20d21ebc425684a6b50"
+  from      = "../../snapp/r14n@0.1.0.nbin"
+  integrity = "sha256-f5dd288bdebf8ba814584f400c90c205709eacdd29ede6ca61d2e08c592fbdfa"
 }
 
 policies "HEALTH_AGGRESSIVE" {

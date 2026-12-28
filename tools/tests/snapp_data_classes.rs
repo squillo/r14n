@@ -15,7 +15,7 @@
 //! WHAT THIS CAN AND CANNOT PROVE. It proves the vocabulary is the one that was designed (the nine
 //! classes, in order, each an OPTIONAL `DataClass` prop of a closed `DataClassSet` with a description,
 //! none a profile and none carrying a criterion identifier), that the closed-set prop sits LAST and
-//! OPTIONAL beside the unchanged required pair, and that the types stay declared in `*`, where a
+//! OPTIONAL beside the unchanged required pair, and that the types stay `pub` and re-exported, where a
 //! dependent Snapp's `use { $::* }` reaches them. It CANNOT prove the N Lang forms compile, or that an
 //! undeclared class is refused: those are the arms in `r14n Spec/1.0.0/smoke_tests/type_constraint_tests.n`
 //! (spec root) and `baselines/1.0.0/data_class_consumer_tests.n` (across the dependency), run by
@@ -37,6 +37,9 @@
 //!   `the_compliance_types_are_declared_in_star_so_a_dependent_snapp_reaches_them`, which pins a
 //!   measurement: a type declared at the root (`pub blocks`) was not reached by a dependent Snapp's
 //!   `use { $::* }`.
+//! - 2026-12-28: the engine this tree builds on makes everything private by default and has no `mod *`,
+//!   so the types are `pub blocks "X"` and the index re-exports with `pub @use <module>::* {}`. The
+//!   declaration constants, the index spellings and the bundle check follow; what each pins is unchanged.
 
 mod common;
 
@@ -60,12 +63,13 @@ const DATA_CLASSES: [&str; 9] = [
   "telemetry",
 ];
 
-/// The declaration line of each type, in `*`. A dependent Snapp imports this Snapp's types with
-/// `use { $::* }`, and a type declared at the root (`pub blocks "X" {`) was measured NOT to be reached
-/// that way (the data-class keyword document, "What the types enforce").
-const DATA_CLASS_DECL: &str = "pub mod * blocks \"DataClass\" {";
-const DATA_CLASS_SET_DECL: &str = "pub mod * blocks \"DataClassSet\" {";
-const SNAPP_COMPLIANCE_DECL: &str = "pub mod * blocks \"SnappCompliance\" {";
+/// The declaration line of each type. Everything is private by default in the engine this tree builds
+/// on, so a type a dependent Snapp must reach is `pub`, and its module is re-exported with
+/// `pub @use <module>::* {}` at each level up to the root. (The earlier engine reached dependents through
+/// a `mod *` module, measured 2026-11-08; that mechanism is gone and so is the spelling.)
+const DATA_CLASS_DECL: &str = "pub blocks \"DataClass\" {";
+const DATA_CLASS_SET_DECL: &str = "pub blocks \"DataClassSet\" {";
+const SNAPP_COMPLIANCE_DECL: &str = "pub blocks \"SnappCompliance\" {";
 
 /// A subject token has the grammar of `Subject.key`: `^[a-z][a-z0-9_]{0,63}$`. A `/` can never
 /// appear in one, which is what keeps a data class from being spelled as a profile.
@@ -307,22 +311,23 @@ fn the_data_class_doc_carries_the_disclaimer_and_names_no_framework_criterion_id
 fn the_data_class_doc_is_declared_and_reexported_in_the_keyword_index() {
   let index = common::read(KEYWORD_INDEX);
   ::std::assert!(
-    index.lines().any(|l| l.trim() == "mod R14N_SPEC_KEYWORD_DATA_CLASSES_1_0_0 {};"),
-    "mod.n.md must declare R14N_SPEC_KEYWORD_DATA_CLASSES_1_0_0"
+    index.lines().any(|l| l.trim() == "pub mod R14N_SPEC_KEYWORD_DATA_CLASSES_1_0_0 {};"),
+    "mod.n.md must declare R14N_SPEC_KEYWORD_DATA_CLASSES_1_0_0 as a `pub mod`"
   );
   ::std::assert!(
-    index.lines().any(|l| l.trim() == "pub @use R14N_SPEC_KEYWORD_DATA_CLASSES_1_0_0 {}"),
+    index.lines().any(|l| l.trim() == "pub @use R14N_SPEC_KEYWORD_DATA_CLASSES_1_0_0::* {}"),
     "mod.n.md must re-export R14N_SPEC_KEYWORD_DATA_CLASSES_1_0_0"
   );
 }
 
-/// Why: MEASURED 2026-11-08. A dependent Snapp imports these types with `use { $::* }`, and a type
-/// declared at the root (`pub blocks "X" {`) was not reached that way: a `SnappCompliance` missing a
-/// REQUIRED prop compiled in the dependent Snapp. Declared in `*`, the same type refused it. Moving one
-/// of these to the root would silently switch its checks off for every Snapp that declares compliance,
-/// and every such Snapp is a dependent one. The source and the bundle are both pinned.
+/// Why: a dependent Snapp imports these types with `use { $::* }`, and a type it cannot reach is a
+/// constraint switched OFF for every Snapp that declares compliance (MEASURED 2026-11-08 on the earlier
+/// engine: a `SnappCompliance` missing a REQUIRED prop compiled in the dependent). Private is the default
+/// now, so the declaration must say `pub`, and the bundle must define each type under a `pub` branch of its
+/// module tree. What PROVES reach is the consumer suite run by the compiler (`nlang test`, the negative arms
+/// of `data_class_consumer_tests.n`); this pins the two facts that suite depends on, on public CI.
 #[test]
-fn the_compliance_types_are_declared_in_star_so_a_dependent_snapp_reaches_them() {
+fn the_compliance_types_are_public_so_a_dependent_snapp_reaches_them() {
   let data_class_doc = common::read(DATA_CLASS_DOC);
   let compliance_doc = common::read(SNAPP_COMPLIANCE_DOC);
   for (doc, decl) in [
@@ -332,18 +337,27 @@ fn the_compliance_types_are_declared_in_star_so_a_dependent_snapp_reaches_them()
   ] {
     ::std::assert!(
       doc.lines().any(|l| l.trim() == decl),
-      "expected `{decl}` (declared in `*`, where a dependent Snapp's `use {{ $::* }}` reaches it)"
+      "expected `{decl}` (`pub`, so a dependent Snapp's `use {{ $::* }}` reaches it)"
     );
   }
   let bundle = r14n_bundle();
-  let star_blocks = bundle
-    .get("mod")
-    .and_then(|m| m.get("*"))
-    .and_then(|s| s.get("blocks"))
-    .and_then(|b| b.as_object())
-    .expect("the bundle must carry mod.*.blocks");
   for name in ["DataClass", "DataClassSet", "SnappCompliance"] {
-    ::std::assert!(star_blocks.contains_key(name), "the bundle must carry {name} under mod.*.blocks");
+    ::std::assert!(
+      defines_publicly(&bundle, name, false),
+      "the bundle must define {name} in a `blocks` table under a `pub` branch"
+    );
+  }
+}
+
+/// True when `name` is defined in a `blocks` table somewhere under a `pub` key of the bundle's module tree,
+/// the part of the tree a dependent Snapp's `use { $::* }` reaches.
+fn defines_publicly(v: &::serde_json::Value, name: &str, under_pub: bool) -> bool {
+  match v {
+    ::serde_json::Value::Object(m) => m.iter().any(|(k, child)| {
+      let public_here = under_pub || k == "pub";
+      (k == "blocks" && public_here && child.get(name).is_some()) || defines_publicly(child, name, public_here)
+    }),
+    _ => false,
   }
 }
 

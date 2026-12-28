@@ -29,7 +29,7 @@ duplicate it.
   (the `/ns` backend: pure routing table + thin workers-rs shim, standalone lockfile);
   `site/src/index.js` + `site/wrangler.jsonc` are the previous JS Worker, retired at cutover.
 - `r14n Spec/`, `baselines/`, `snapp/` — the **N Lang Snapp tree**: the typed spec sources
-  (`policies` keyword + `PolicyPack`/`Subject` blocks), a baseline-pack consumer Snapp that
+  (`policies` keyword + `PolicyPack`/`SubjectTable`/`ControlList` blocks), a baseline-pack consumer Snapp that
   `@deps` them under an integrity pin, and the emitted ABI bundles. Sources are Apache-2.0;
   **N Lang itself is proprietary**, so none of it builds on public CI — see below.
 - `GOVERNANCE.md`, `CONTRIBUTING.md`, `TRADEMARKS.md`, `SECURITY.md` — the rules.
@@ -65,15 +65,18 @@ export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct -- 'r14n Spec/1.0.0' baselin
 
 # check -> build -> export, for BOTH Snapps, framework first.
 nlang check  -r "r14n Spec/1.0.0"
-nlang test   -r "r14n Spec/1.0.0"     # the type-constraint suite (smoke_tests/, 86 arms); see rule 5
+nlang test   -r "r14n Spec/1.0.0"     # the type-constraint suite (smoke_tests/, 86 arms, 6 of them tripwires); see rule 5
 nlang export -r "r14n Spec/1.0.0" -f json     # writes snapp/r14n@<ver>.json
+nlang export -r "r14n Spec/1.0.0" -f nbin     # writes snapp/r14n@<ver>.nbin, the file the baselines pin reads
 # The export above changes the framework bundle's bytes WHEN ITS CONTENT CHANGED, which
 # INVALIDATES the integrity pin in baselines/1.0.0/lib.n.md. Refresh it in the same change:
-#   shasum -a 256 "snapp/r14n@<ver>.json"   -> paste as sha256-<hex>
+#   shasum -a 256 "snapp/r14n@<ver>.nbin"   -> paste as sha256-<hex>
+# (the dependency is the `.nbin`, never the `.json`: a `.json` is not a `@deps` target, COMP-059)
 nlang check  -r baselines/1.0.0
-nlang test   -r baselines/1.0.0     # node-validation suite: policy_pack_tests.n (23 arms) and
-                                     # data_class_consumer_tests.n (4 arms, 2 RED by design); see rule 5
+nlang test   -r baselines/1.0.0     # node-validation suite: policy_pack_tests.n (22 arms) and
+                                     # data_class_consumer_tests.n (4 arms); see rule 5
 nlang export -r baselines/1.0.0 -f json
+nlang export -r baselines/1.0.0 -f nbin
 ```
 
 Five rules, each one something that has already gone wrong here:
@@ -113,10 +116,9 @@ Five rules, each one something that has already gone wrong here:
    derivable from nothing.
 
 5. **Run `nlang test`, and read what it tells you about the TYPES.** `baselines/1.0.0`
-   carries a node-validation suite (`policy_pack_tests.n`, 23 arms; `data_class_consumer_tests.n`,
-   4 arms, two of them RED by design until the compiler carries `additional_props = false` across
-   a dependency) in which the compiler is
-   the assertion engine. Two things about it are load-bearing:
+   carries a node-validation suite (`policy_pack_tests.n`, 22 arms; `data_class_consumer_tests.n`,
+   4 arms) in which the compiler is the assertion engine, and every one of its arms passes on
+   `nlang 0.1.0-dev (7b7df75ef)`. Two things about it are load-bearing:
 
    **Every asserted type carries BOTH a positive and a negative arm.** An unresolvable
    `<Type>` makes a positive node test pass UNCONDITIONALLY, so a suite of positives alone
@@ -124,32 +126,38 @@ Five rules, each one something that has already gone wrong here:
    being checked". The negative arm is the only thing that makes the positives mean anything.
    Keep the pairing when you add a type.
 
-   **Three declared constraints are enforced by NOTHING, measured 2026-10-26**, and the suite
-   pins each as a tripwire rather than pretending otherwise:
+   **The suite proves the closures hold across `@deps`, as of 2026-12-28.** On the engine this
+   tree was first measured on (2026-10-26 and 2026-11-08), `additional_props = false`, the
+   `Subject.key` regex and scalar atom kind were enforced where a type is DECLARED and not
+   across a dependency, and two consumer arms were RED by design. On `7b7df75ef` they are
+   refused across the dependency too, and those arms are plain assertions now. Three
+   consequences, each a change to the types and not to a pack:
 
-   - `Subject.key`'s `format` regex — still not applied across `@deps`, so the TYPE does not
-     hold it. ✅ **The published schema now does**: `schema/pack.schema.json`'s `subject`
-     gained a `propertyNames` pattern on 2026-10-27, so a malformed subject key no longer
-     validates in every layer. The tripwire stays because the type-level gap is unchanged; it
-     records that the enforcement moved, not that it arrived. A key is matched verbatim by a
-     resolver, so a case mismatch is a row no query finds — and under `as_configured` that
-     fails closed to the caller's whole universe, surfacing as silent over-requiring rather
-     than an error.
-   - `PolicyPack.subject`'s `min_items = 1` — unenforced, and whether it SHOULD be enforced
-     is genuinely open: it is right under `as_configured` and wrong under `minimal`, where
-     subject tables are ignored and a floor-only pack is coherent. The constraint is declared
-     per-type but its correctness depends on the posture, which the type cannot see.
-   - `Subject.controls`'s `min_items = 1` — ⚠ here the DECLARATION is the defect, not the
-     missing enforcement. Four shipped packs require an empty subject control list:
-     `minimal/skill_egress` (approved 2026-09-30) and the three opt-out `analytics_consent`
-     packs. Under `as_configured` an ABSENT subject fails closed to the caller's whole
-     universe, so an empty control list is the only way to say "contemplated, requires
-     nothing" — omitting the subject says the opposite. If a compiler ever enforces this,
-     remove `min_items = 1` from the type; do not change those packs.
+   - `Subject` is gone. A pack's `subject` is a `SubjectTable`: a table keyed by subject
+     name (`^[a-z][a-z0-9_]{0,63}$`, enforced in the framework suite and across the
+     dependency) whose values are `ControlList`s. A key is matched verbatim by a resolver,
+     so a case mismatch is a row no query finds, and under `as_configured` that fails closed
+     to the caller's whole universe: silent over-requiring rather than an error. The
+     published schema (`schema/pack.schema.json`, `propertyNames`) holds the same pattern.
+   - `PolicyPack.subject` is OPTIONAL and neither it nor `ControlList.controls` carries a
+     `min_items`. Both were declared before the engine could enforce them and would now
+     refuse real packs: a floor-only `minimal` pack is coherent (subject tables are ignored
+     under `minimal`), and four shipped packs require an EMPTY subject control list
+     (`minimal/skill_egress`, approved 2026-09-30, and the three opt-out `analytics_consent`
+     packs), because under `as_configured` an ABSENT subject fails closed to the caller's
+     whole universe, so an empty list is the only way to say "contemplated, requires
+     nothing". Do not put the `min_items` back, and do not change those packs.
+   - A list is a plain JSON array in the emitted bundle, and the bundle is a nested module
+     tree (a pack lives at `smoke_tests.<file>.packs.<name>`). The `~N`-indexed objects the
+     earlier engine emitted are refused, not coerced, by `resolver/tests/snapp_face_contract.rs`.
 
-   Scalar atom kind is likewise enforced where a type is DECLARED and not across `@deps`; two
-   further tripwires pin that. When a tripwire reddens, the compiler got stricter: delete it
-   and restore the real assertion named in its comment.
+   **Six tripwires remain, all in the framework suite** (`smoke_tests/type_constraint_tests.n`,
+   named `tripwire_*`), each pinning a rule the types still cannot express: the three
+   cross-field review rules (`necessary` needs an approved review, an approved review must name
+   counsel), the HIPAA edition rule, an `exercises` key outside the domain pattern, and a
+   profile-shaped token in `data_classes`. A tripwire is green while the rule goes unenforced.
+   When one reddens the compiler got stricter: delete it and restore the real assertion named
+   in its comment. That is what happened to the nine that were removed on 2026-12-28.
 
 There is **no rustfmt gate** — the tree follows a documented hand-rolled house style
 (fully-qualified paths, two-space indent). Match the surrounding code; do not reformat it.

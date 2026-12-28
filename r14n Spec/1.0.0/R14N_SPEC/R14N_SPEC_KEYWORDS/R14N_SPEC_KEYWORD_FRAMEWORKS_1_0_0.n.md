@@ -118,7 +118,7 @@ unstated default is a place for a future toolchain to widen it silently.
 ## Object Blocks
 
 ```nlang
-pub mod * blocks "FrameworkReview" {
+pub blocks "FrameworkReview" {
   atom             = list
   additional_props = false
   description      = "{FrameworkReview} Object Block — where the review of one framework link stands"
@@ -138,7 +138,7 @@ pub mod * blocks "FrameworkReview" {
   }
 }
 
-pub mod * blocks "FrameworkLink" {
+pub blocks "FrameworkLink" {
   atom             = list
   additional_props = false
   description      = "{FrameworkLink} Object Block — one control's link to one framework edition: HOW it relates, WHERE, and who has looked"
@@ -166,7 +166,7 @@ pub mod * blocks "FrameworkLink" {
   }
 }
 
-pub mod * blocks "FrameworkLinks" {
+pub blocks "FrameworkLinks" {
   atom             = list
   additional_props = false
   min_props        = 1

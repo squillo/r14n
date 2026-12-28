@@ -65,7 +65,7 @@ nested a level deeper than the artifact nests it. A shape that needed projecting
 validated is the defect this mirrors away from.
 
 ```nlang
-blocks "catalog" {
+pub blocks "catalog" {
   atom        = list
   description = "{Catalog} Object Block — the Control Catalog ledger, one entry per domain"
   blocks * {
@@ -73,7 +73,7 @@ blocks "catalog" {
   }
 }
 
-pub mod * blocks "ControlCatalog" {
+pub blocks "ControlCatalog" {
   atom        = list
   description = "{ControlCatalog} Object Block — one domain's control vocabulary"
 
@@ -91,7 +91,7 @@ pub mod * blocks "ControlCatalog" {
   }
 }
 
-pub mod * blocks "CatalogDomain" {
+pub blocks "CatalogDomain" {
   atom        = list
   description = "{CatalogDomain} Object Block — which domain a catalog speaks for"
 
@@ -110,7 +110,7 @@ pub mod * blocks "CatalogDomain" {
   }
 }
 
-pub mod * blocks "ControlTable" {
+pub blocks "ControlTable" {
   atom        = list
   description = "{ControlTable} Object Block — control keys to their definitions, keyed by the key itself"
 
@@ -125,7 +125,7 @@ pub mod * blocks "ControlTable" {
   }
 }
 
-pub mod * blocks "ControlDef" {
+pub blocks "ControlDef" {
   atom        = list
   description = "{ControlDef} Object Block — one control key: what kind of thing it is, and what it names"
 

@@ -10,11 +10,11 @@ mod packs {
       description: "Least-restrictive floor — consent + usage description; every scan session-scoped, never ambient polling."
       legal_review: { status: "requires_signoff", counsel: "TBD" }
     }
-    subject: [
-      { key: "read",           controls: ["consent_prompt", "usage_description"] },
-      { key: "write",          controls: ["consent_prompt", "usage_description", "session_scoped"] },
-      { key: "background_tag", controls: ["consent_prompt", "usage_description"] }
-    ]
+    subject: {
+      read: { controls: ["consent_prompt", "usage_description"] }
+      write: { controls: ["consent_prompt", "usage_description", "session_scoped"] }
+      background_tag: { controls: ["consent_prompt", "usage_description"] }
+    }
     legally_required: { controls: ["consent_prompt", "usage_description", "session_scoped"] }
   }
 }

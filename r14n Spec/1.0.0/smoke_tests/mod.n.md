@@ -59,5 +59,5 @@ mod type_constraint_tests {};
 ## References
 
 - [../R14N_SPEC/R14N_SPEC_KEYWORDS/R14N_SPEC_KEYWORD_POLICIES_1_0_0.n.md](../R14N_SPEC/R14N_SPEC_KEYWORDS/R14N_SPEC_KEYWORD_POLICIES_1_0_0.n.md)
-  — the `PolicyPack` / `Subject` type blocks these packs instantiate
+  — the `PolicyPack` / `SubjectTable` / `ControlList` type blocks these packs instantiate
 - r14n `spec/RLPS-v0.1.md` — the Regulatory Localization Pack Specification

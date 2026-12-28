@@ -37,8 +37,9 @@ one type, `DataClassSet`. A Snapp names the classes it handles as the KEYS of a 
 misspelled class is a prop the type does not declare. In the Snapp that declares the type the
 compiler refuses it, and it does not become a new class. This is the idiom the `frameworks` document
 uses for its closed edition set, and the refusal is the same measured one. **Across a dependency the
-refusal does not hold yet** (measured, below): a dependent Snapp's misspelled class still compiles, so
-a consumer that reads a declaration checks every key against the nine itself.
+refusal now holds** (re-measured 2026-12-28 on `nlang 0.1.0-dev (7b7df75ef 2026-12-15)`, below). On the
+earlier engine (12c4c7fea, measured 2026-11-08) a dependent Snapp's misspelled class still compiled, so a
+consumer that may read a declaration emitted by that engine still checks every key against the nine itself.
 
 **Minimal on purpose.** Nine classes, a `title` and a `description` each. The set is the kinds of
 data the shipped catalogs and the platform's own surfaces already distinguish, and no more. It is
@@ -83,15 +84,15 @@ How to read the table:
    `^[a-z][a-z0-9_]{0,63}$`. A `/` can never appear in one. A profile names WHOSE law; a subject
    names WHAT THE ACTIVITY IS; a data class names WHAT KIND OF DATA IS HANDLED. The existing str
    form of `data_classes` keeps this rule, and so does every key of `DataClassSet`.
-2. **The set is CLOSED where it is declared, and a consumer checks it across a dependency.**
+2. **The set is CLOSED where it is declared and, on the current engine, across a dependency.**
    `DataClassSet` declares exactly the nine classes, with `additional_props = false`, so in this
    Snapp a key it does not declare does not compile. That is measured, in a `DataClassSet` nested in a
    `SnappCompliance` declaration, the shape a Snapp writes. In a DEPENDENT Snapp, which is every Snapp
-   that declares its data classes, the same misspelling compiles: this toolchain does not carry
-   `additional_props = false` across a dependency (measured, below, the same boundary
-   `baselines/1.0.0/policy_pack_tests.n` records for scalar atom kind). Until it does, a consumer that
-   reads a declaration MUST refuse a `data_class_set` key outside the nine itself, exactly as it must
-   check the str form. The str form stays open everywhere: a misspelled string compiles, and the closed
+   that declares its data classes, the same misspelling is refused on the engine this tree now builds on
+   (7b7df75ef, re-measured 2026-12-28), so `additional_props = false` carries across the dependency. On
+   the earlier engine (12c4c7fea, measured 2026-11-08) it did not, and a consumer that may read a
+   declaration emitted by that engine MUST refuse a `data_class_set` key outside the nine itself, exactly
+   as it must check the str form. The str form stays open everywhere: a misspelled string compiles, and the closed
    form is what lets a consumer tell a typo from a class.
 3. **Growth is LAST-position.** A new class is appended with the next `priority`. A class is never
    reordered, renamed or removed: a class key outlives the Snapp that declared it as audit
@@ -113,19 +114,22 @@ REQUIRED, and nothing else. `DataClassSet` is the closed set: one OPTIONAL `Data
 class, in the contract order, with `additional_props = false`. The prop descriptions below carry the
 title and the sentence of the vocabulary table, so the closed set and the table read the same.
 
-Both are declared in `*` (`pub mod * blocks`), as `SnappCompliance` and the sibling documents' types
-are. This is measured, not style: a dependent Snapp imports this Snapp's types with `use { $::* }`, and
-a type declared at the root (`pub blocks`) was NOT reached that way. In the dependent Snapp a
-`SnappCompliance` missing a REQUIRED prop compiled, because the type behind it had not resolved.
+Both are `pub blocks`, as `SnappCompliance` and the sibling documents' types are, and the module chain is
+re-exported with `pub @use <module>::* {}` at each level up to the root. Everything is private by default
+on the engine this tree now builds on, so a type without `pub` is unreachable to a dependent Snapp's
+`use { $::* }`. (On the earlier engine they were declared in `*`, `pub mod * blocks`, MEASURED 2026-11-08:
+a type declared at the root was not reached that way and a `SnappCompliance` missing a REQUIRED prop
+compiled in the dependent. That mechanism, and `mod *`, are gone.)
 
 `DataClassSet` has NO `min_props`. An empty set declares that the Snapp handles none, which is what
-an empty `data_classes` list says, so the two forms agree. A `min_props = 1` would also say less than
-it seems: this repository has MEASURED that `min_props` is not enforced on a nested empty table (the
-`frameworks` document, `tripwire_empty_frameworks_nested_in_a_control_def_is_unenforced`), and a set
-is always nested in a `SnappCompliance` declaration.
+an empty `data_classes` list says, so the two forms agree. The reason is meaning, not enforcement. On
+the earlier engine a `min_props = 1` would also have said less than it seemed, because `min_props` was
+MEASURED not enforced on a nested empty table (the `frameworks` document, 2026-11-08). On
+`nlang 0.1.0-dev (7b7df75ef 2026-12-15)` it IS enforced there (`control_def_rejects_an_empty_frameworks_table`),
+so a `min_props = 1` here would now refuse an empty set that means "handles none". Do not add one.
 
 ```nlang
-pub mod * blocks "DataClass" {
+pub blocks "DataClass" {
   atom             = list
   additional_props = false
   description      = "{DataClass} Object Block — one kind of data a Snapp declares it handles. A KIND, never a statute and never a determination. NOT LEGAL ADVICE"
@@ -144,7 +148,7 @@ pub mod * blocks "DataClass" {
   }
 }
 
-pub mod * blocks "DataClassSet" {
+pub blocks "DataClassSet" {
   atom             = list
   additional_props = false
   description      = "{DataClassSet} Object Block — the CLOSED set of data classes a Snapp declares it handles, keyed by class. A key this type does not declare is refused. An empty set declares none. A KIND of data, never a statute and never a determination. NOT LEGAL ADVICE"
@@ -247,9 +251,13 @@ once alone as a plain positive test to read the diagnostic that refused it. The 
 | a `SnappCompliance` that omits `data_class_set` | NOT REFUSED, by design | accepted: every earlier positive `SnappCompliance` arm omits it and stays green |
 | ACROSS A DEPENDENCY (`baselines/1.0.0`, `use { $::* }`): a `SnappCompliance` with no `data_classes` | ENFORCED | refused, which proves the type resolved there (`consumer_snapp_compliance_still_requires_data_classes`) |
 | across a dependency: a `data_class_set` beside `data_classes` | resolves | `consumer_resolves_a_data_class_set` |
-| across a dependency: a class key the set does not declare (`communicatoins`) | NOT ENFORCED | compiles. The arm is a `should_fail` arm and is RED until the compiler closes it (`consumer_rejects_a_data_class_set_key_the_vocabulary_does_not_declare`) |
-| across a dependency: a prop `SnappCompliance` does not declare (`regime`) | NOT ENFORCED | compiles; RED for the same reason (`consumer_rejects_a_prop_snapp_compliance_does_not_declare`) |
-| across a dependency: the same types declared at the root (`pub blocks`) instead of in `*` | NOT RESOLVED | a missing REQUIRED prop compiled, while a type declared in `*` (`FrameworkLink`) refused it. Measured with two throwaway arms that were not kept |
+| across a dependency: a class key the set does not declare (`communicatoins`) | NOT ENFORCED on 12c4c7fea; ENFORCED on 7b7df75ef | compiled then, refused now. The `should_fail` arm was RED and is GREEN (`consumer_rejects_a_data_class_set_key_the_vocabulary_does_not_declare`) |
+| across a dependency: a prop `SnappCompliance` does not declare (`regime`) | NOT ENFORCED on 12c4c7fea; ENFORCED on 7b7df75ef | compiled then, refused now; RED then, GREEN now (`consumer_rejects_a_prop_snapp_compliance_does_not_declare`) |
+| across a dependency: the same types declared at the root (`pub blocks`) instead of in `*` | NOT RESOLVED on 12c4c7fea; `pub blocks` is the only spelling on 7b7df75ef | a missing REQUIRED prop compiled, while a type declared in `*` (`FrameworkLink`) refused it. Measured with two throwaway arms that were not kept |
+
+**Re-measured 2026-12-28 on `nlang 0.1.0-dev (7b7df75ef 2026-12-15)`:** `nlang check`, then `nlang test`, of the
+spec root (86 passed, 0 failed) and of `baselines/1.0.0` (26 passed, 0 failed, 0 ignored). The three
+ACROSS A DEPENDENCY rows marked above changed; every other row's result is unchanged.
 
 Two rules are not in the table because no type can express them, so no arm can measure them: the two
 forms SHOULD agree (a cross-field rule), and a consumer reads a class from its KEY, never from the

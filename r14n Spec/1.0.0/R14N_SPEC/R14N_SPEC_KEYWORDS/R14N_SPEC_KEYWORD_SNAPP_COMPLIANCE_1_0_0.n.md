@@ -48,12 +48,13 @@ snapp_compliance "MY_SNAPP" {
 - **`data_classes`** is a list of SUBJECT tokens. **Never profiles.** A profile names WHOSE law
   (a `/`-delimited tag such as the fictional `example/region`); a subject names WHAT THE ACTIVITY
   IS. A data class is a kind of thing a Snapp handles, so it is spelled as a subject token, in the
-  grammar of `Subject.key`: `^[a-z][a-z0-9_]{0,63}$`. A `/` can never appear in one.
+  grammar of a subject key (`SubjectTable`'s key pattern): `^[a-z][a-z0-9_]{0,63}$`. A `/` can never appear in one.
 - **`data_class_set`** is OPTIONAL and is the CLOSED form of `data_classes`: a `DataClassSet` (the
   `data_classes` keyword document) keyed by the classes the Snapp handles, each value a `DataClass`
   (a title and a sentence). A misspelled class is a key the type does not declare. Where the type is
-  declared the compiler refuses it (COMP-438, measured below); in a dependent Snapp it does not yet
-  (also measured below), so a consumer checks every key against the nine itself. A misspelled string
+  declared the compiler refuses it (COMP-438, measured below), and on the current engine in a dependent
+  Snapp too (re-measured 2026-12-28, below); on the earlier engine it did not, so a consumer of a
+  declaration that engine emitted checks every key against the nine itself. A misspelled string
   in `data_classes` is a new class everywhere. An
   empty set declares none, as an empty `data_classes` list does. It is appended LAST so that nothing
   already declared stops compiling; the str form stays REQUIRED. When both are present they SHOULD
@@ -65,7 +66,8 @@ snapp_compliance "MY_SNAPP" {
   list says nothing was declared.
 
 **Why a keyed table and not a list of `{domain, subject}` rows.** List ITEMS do not enforce
-required props in this toolchain (measured, and pinned by the existing `Subject` arms): a row
+required props in this toolchain (measured 2026-10-30, and pinned by the `Subject` arms the
+engine has since replaced with `SubjectTable` and `ControlList` ones): a row
 missing its `subject` would compile. A keyed table puts the domain in the KEY, where it cannot be
 omitted, and the entry's `subjects` is a direct prop on a typed entry, where "required" IS
 enforced. It also has the same keyed-table shape the catalog uses for `[control.<key>]`, so the
@@ -107,12 +109,22 @@ to read the diagnostic that refused it.
 | an empty `data_class_set` | NOT REFUSED, by design (no `min_props`) | accepted (`snapp_compliance_accepts_an_empty_data_class_set`) |
 | a `SnappCompliance` that omits `data_class_set` | NOT REFUSED, by design (optional) | accepted (every earlier positive arm omits it) |
 | ACROSS A DEPENDENCY (`baselines/1.0.0`): a `SnappCompliance` with no `data_classes` | ENFORCED | refused (`consumer_snapp_compliance_still_requires_data_classes`, in `baselines/1.0.0/data_class_consumer_tests.n`) |
-| across a dependency: a class key `DataClassSet` does not declare | NOT ENFORCED | compiles; the `should_fail` arm is RED (`consumer_rejects_a_data_class_set_key_the_vocabulary_does_not_declare`) |
-| across a dependency: a prop `SnappCompliance` does not declare | NOT ENFORCED | compiles; RED (`consumer_rejects_a_prop_snapp_compliance_does_not_declare`). The COMP-438 row of the first table holds where the type is declared only |
+| across a dependency: a class key `DataClassSet` does not declare | NOT ENFORCED on 12c4c7fea; ENFORCED on 7b7df75ef | compiled then; the `should_fail` arm was RED and is GREEN (`consumer_rejects_a_data_class_set_key_the_vocabulary_does_not_declare`) |
+| across a dependency: a prop `SnappCompliance` does not declare | NOT ENFORCED on 12c4c7fea; ENFORCED on 7b7df75ef | compiled then; RED then, GREEN now (`consumer_rejects_a_prop_snapp_compliance_does_not_declare`). The COMP-438 row of the first table holds where the type is declared only |
 
-Where a row is not enforced it is pinned as an INVERTED TRIPWIRE in
-`smoke_tests/type_constraint_tests.n` — green while the gap stands, red the day the compiler
-starts refusing it, at which point the arm becomes the `should_fail = true` arm it holds the place
+**Re-measured 2026-12-28 on `nlang 0.1.0-dev (7b7df75ef 2026-12-15)`** (spec root 86 passed, 0 failed;
+`baselines/1.0.0` 26 passed, 0 failed). The inverted tripwires below FIRED, as designed, and were turned into the
+`should_fail = true` arms they held the place of. Rows of the first table that are now ENFORCED, by arm:
+`exercises: {}` nested in a `SnappCompliance` (`snapp_compliance_rejects_an_empty_exercises_table`); a non-string
+item in `data_classes` (`snapp_compliance_rejects_a_non_string_data_class`) and in `subjects`
+(`exercised_domain_rejects_a_non_string_subject`). A key outside the catalog's own pattern is now refused in the
+`control` table (`control_table_rejects_a_key_outside_the_pattern`) and in the `subject` table
+(`subject_table_rejects_a_key_outside_the_pattern`). NOT re-measured, so still as recorded above: a domain KEY of
+`ExercisedDomains` outside its pattern, and a profile-shaped token in `data_classes`.
+
+Where a row was not enforced it was pinned as an INVERTED TRIPWIRE in
+`smoke_tests/type_constraint_tests.n` — green while the gap stood, red the day the compiler
+started refusing it, at which point the arm became the `should_fail = true` arm it held the place
 of. The unenforced rows are exactly the ones a SCHEMA can carry (`propertyNames`, `pattern`,
 `items`, `minProperties`) and a type cannot, which is what a schema for this block is
 for. They are not enforced by these types and must not be read as if they were.
@@ -128,7 +140,7 @@ declaration and these types do not, so a consumer must check it.
 ## Object Blocks
 
 ```nlang
-blocks "snapp_compliance" {
+pub blocks "snapp_compliance" {
   atom        = list
   description = "{SnappCompliance} Object Block — what a Snapp declares it exercises and handles"
   blocks * {
@@ -136,7 +148,7 @@ blocks "snapp_compliance" {
   }
 }
 
-pub mod * blocks "SnappCompliance" {
+pub blocks "SnappCompliance" {
   atom             = list
   additional_props = false
   description      = "{SnappCompliance} Object Block — the (domain, subject) pairs a Snapp exercises and the data classes it handles. A declaration, not a determination. NOT LEGAL ADVICE"
@@ -165,7 +177,7 @@ pub mod * blocks "SnappCompliance" {
   }
 }
 
-pub mod * blocks "ExercisedDomains" {
+pub blocks "ExercisedDomains" {
   atom             = list
   additional_props = false
   min_props        = 1
@@ -184,7 +196,7 @@ pub mod * blocks "ExercisedDomains" {
   }
 }
 
-pub mod * blocks "ExercisedDomain" {
+pub blocks "ExercisedDomain" {
   atom             = list
   additional_props = false
   description      = "{ExercisedDomain} Object Block — the subjects of one domain a Snapp exercises"

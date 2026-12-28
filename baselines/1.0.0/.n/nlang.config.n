@@ -5,7 +5,7 @@
   "description": "Squillo's own r14n regulatory-policy baseline packs (aggressive/minimal) — a consumer Snapp that @deps the r14n framework. NOT LEGAL ADVICE.",
   "author": "Scott Wyatt <legal@squillo.com>",
   "authors": [],
-  "license": "Apache-2.0",
+  "license": "<$::License::Apache2_0>",
   "tags": [],
   "framework": "n",
   "src_dir": "./",

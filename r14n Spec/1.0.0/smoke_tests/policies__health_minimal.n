@@ -11,11 +11,11 @@ mod packs {
       description: "Least-restrictive floor — explicit consent + usage description always required for health data."
       legal_review: { status: "requires_signoff", counsel: "TBD" }
     }
-    subject: [
-      { key: "read",       controls: ["consent_prompt", "usage_description"] },
-      { key: "write",      controls: ["consent_prompt", "usage_description"] },
-      { key: "background", controls: ["consent_prompt", "usage_description", "on_device_only"] }
-    ]
+    subject: {
+      read: { controls: ["consent_prompt", "usage_description"] }
+      write: { controls: ["consent_prompt", "usage_description"] }
+      background: { controls: ["consent_prompt", "usage_description", "on_device_only"] }
+    }
     legally_required: { controls: ["consent_prompt", "usage_description"] }
   }
 }
