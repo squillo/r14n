@@ -23,12 +23,14 @@ that this index does not declare is compiled by nothing, so the bundle would car
 every gate would stay green. `tools/tests/snapp_drift_gate.rs` fails when a file and its declaration
 disagree, in either direction.
 
-**Which domains are typed today.** Only `data_retention`. The other sixteen catalogs are still the
-published TOML under `/catalog`, and whether they move is RFC issue 7 ("retire the TOML Control
+**Which domains are typed today.** `data_retention` and `presence`. The other sixteen published catalogs are
+still TOML under `/catalog`, and whether they move is RFC issue 7 ("retire the TOML Control
 Catalog; the catalog is the typed Snapp"). Until that is approved, a typed catalog and its TOML are
 two copies of one domain, and `resolver/tests/snapp_toml_parity.rs` is what keeps them equal. The only
 key allowed on one side alone is one named in that test's `SNAPP_ONLY_CONTROLS`:
-`data_retention.legal_hold_honored`, ruled Snapp-only (Scott, 2026-12-28).
+`data_retention.legal_hold_honored`, ruled Snapp-only (Scott, 2026-12-28). `presence` is a whole domain ruled
+Snapp-only (Scott, 2026-12-29): it has NO published TOML, and the test that compares the two skips it by name
+(`TYPED_ONLY_DOMAINS`) while pinning that the TOML stays absent.
 
 Copyright 2026 Squillo, Inc. <legal@squillo.com>. These Snapp sources are licensed under
 Apache-2.0 like the rest of this repository's code (see the repo `LICENSE`); N Lang itself — the
@@ -46,6 +48,7 @@ New domains append at the END (last-position-additive); never reorder, never ren
 
 ```nlang
 pub mod data_retention {};
+pub mod presence {};
 ```
 
 ---

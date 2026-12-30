@@ -17,7 +17,7 @@ packs are counsel-gated and held out.
 @deps "r14n@0.1.0" {
   use { $::* }
   from      = "../../snapp/r14n@0.1.0.nbin"
-  integrity = "sha256-695e7fd266a5153dfdcd976eeb26863ef5aed5ff6441979e68157b435f5e252d"
+  integrity = "sha256-94a2c4d80a0b3be2a746e046e6924056d317eb4049a404b76072962634ff8189"
 }
 
 policies "HEALTH_AGGRESSIVE" {
@@ -97,4 +97,40 @@ mod policy_pack_tests {};
 // that immediately follows it, so the sibling's attribute does not carry to this line.
 #[cfg(test)]
 mod data_class_consumer_tests {};
+
+// ── presence ─────────────────────────────────────────────────────────────────
+//
+// Member presence across one organisation's devices (the `presence` domain, typed Snapp only; no TOML).
+// NOT LEGAL ADVICE, and `aggressive` != `compliant`. These two packs bind the floor the OS roster is
+// written to: who may see a member (the vault), that presence is never persisted, that a member may
+// appear offline, that an agent is labeled as one. They name no jurisdiction and no duration.
+//
+// NO `subject` table on purpose. The OS names its own subjects; until it does, an absent subject under
+// `as_configured` fails closed to the caller's whole universe, so nothing is silently skipped.
+//
+// `no_location_in_presence` is a PROHIBITION: it sits under `prohibited` in BOTH packs and in no
+// requirement table, and a resolver subtracts it from every resolved set under every posture.
+// The minimal floor is a CANDIDATE, not a counsel-confirmed minimum: the pack is `requires_signoff` with
+// counsel TBD, so the counsel gate withholds it from governing until cleared and the caller falls back to
+// the aggressive universe. A floor must never become none: an empty one discards the pack whole.
+
+policies "PRESENCE_AGGRESSIVE" {
+  meta {
+    strictness = "aggressive"
+    description    = "Fail-closed baseline — the full presence control universe, every deployment."
+    legal_review { status = "not_required" }
+  }
+  legally_required { controls = ["same_vault_audience_only", "presence_in_memory_only", "member_can_appear_offline", "agent_presence_labeled"] }
+  prohibited { controls = ["no_location_in_presence"] }
+}
+
+policies "PRESENCE_MINIMAL" {
+  meta {
+    strictness = "minimal"
+    description    = "Least-restrictive floor — the audience is the vault and presence is never persisted. USE WITH CARE."
+    legal_review { status = "requires_signoff" counsel = "TBD" }
+  }
+  legally_required { controls = ["same_vault_audience_only", "presence_in_memory_only"] }
+  prohibited { controls = ["no_location_in_presence"] }
+}
 ```

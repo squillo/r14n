@@ -300,6 +300,25 @@ fn snapp_control_lists() -> ::std::vec::Vec<(::std::string::String, ::std::vec::
   out
 }
 
+/// Every control key a TYPED catalog declares, read from the framework bundle's `catalogs` module
+/// (`catalogs.<domain>.ledger.<domain>.control`). The bundle is the artifact; the source is not scraped.
+fn typed_catalog_keys() -> ::std::vec::Vec<::std::string::String> {
+  let doc: ::serde_json::Value = ::serde_json::from_str(&common::read("snapp/r14n@0.1.0.json"))
+    .expect("framework bundle is not valid JSON");
+  let catalogs = doc["catalogs"].as_object().expect("the framework bundle has no `catalogs` module");
+  catalogs
+    .iter()
+    .flat_map(|(domain, module)| {
+      module["ledger"][domain]["control"]
+        .as_object()
+        .unwrap_or_else(|| ::std::panic!("typed catalog {domain} has no control table"))
+        .keys()
+        .cloned()
+        .collect::<::std::vec::Vec<_>>()
+    })
+    .collect()
+}
+
 /// Why: invariant 11 — "a new pack needs a catalog for its domain (CI globs both
 /// directions)". That glob covers `packs/*.r14n.toml`, and the N Lang baselines
 /// ship their packs as Snapp NODES, not published TOML — so they were never in its
@@ -316,11 +335,14 @@ fn snapp_control_lists() -> ::std::vec::Vec<(::std::string::String, ::std::vec::
 /// catches the defect that shipped: a key declared nowhere at all.
 #[test]
 fn every_control_key_in_an_emitted_snapp_bundle_is_declared_by_some_catalog() {
-  let declared: ::std::collections::BTreeSet<::std::string::String> = catalogs()
+  let mut declared: ::std::collections::BTreeSet<::std::string::String> = catalogs()
     .iter()
     .flat_map(|(_, cat, _)| controls(cat).keys().cloned().collect::<::std::vec::Vec<_>>())
     .collect();
   ::std::assert!(!declared.is_empty(), "no catalog keys loaded — the glob is broken");
+  // A control declared ONLY in the typed Snapp (a whole domain, or one key, ruled "no TOML") is declared
+  // all the same. Without this a baselines pack naming it would read as undeclared.
+  declared.extend(typed_catalog_keys());
 
   let lists = snapp_control_lists();
   ::std::assert!(

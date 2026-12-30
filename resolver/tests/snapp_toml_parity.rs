@@ -27,6 +27,7 @@
 //! - 2026-10-15: authored when recording_consent landed in the baselines Snapp.
 //! - 2026-11-08: the bundles were re-emitted as `@com::squillo/r14n` and `@com::squillo/r14n_baselines` 0.1.0, so the files are `snapp/r14n@0.1.0.json` and `snapp/r14n_baselines@0.1.0.json`; this file's paths follow.
 //! - 2026-12-28: typed Control Catalogs join the comparison (`data_retention` is the first). A catalog is checked against its published `<domain>.catalog.toml` key for key, and the only keys allowed on one side alone are NAMED in `SNAPP_ONLY_CONTROLS`.
+//! - 2026-12-29: `TYPED_ONLY_DOMAINS` (`presence`): a whole domain declared only in the typed Snapp, with its two baseline packs. Tests pin its five keys and kinds, that it has no published TOML, and the pack invariants (a prohibition only under `prohibited`, a non-empty minimal floor, every named key declared).
 
 mod common;
 
@@ -273,6 +274,11 @@ fn the_typed_minimal_floor_is_not_empty() {
 /// and `a_snapp_only_control_is_in_no_published_catalog` fails until it is.
 const SNAPP_ONLY_CONTROLS: &[(&str, &str)] = &[("data_retention", "legal_hold_honored")];
 
+/// Whole domains declared ONLY in the typed Snapp, with no published `<domain>.catalog.toml`, by ruling
+/// (Scott, 2026-12-29, the same "Snapp only, no TOML" form as the hold key). Each is skipped by the
+/// key-by-key comparison, and `a_typed_only_domain_has_no_published_catalog` pins that the TOML stays absent.
+const TYPED_ONLY_DOMAINS: &[&str] = &["presence"];
+
 /// The typed catalogs in the framework bundle, by domain: `catalogs.<domain>.ledger.<domain>`.
 fn typed_catalogs() -> ::std::collections::BTreeMap<::std::string::String, ::serde_json::Value> {
   let p = common::repo_root().join("snapp").join("r14n@0.1.0.json");
@@ -312,6 +318,9 @@ fn every_typed_catalog_agrees_with_its_published_toml_except_the_named_snapp_onl
   let typed = typed_catalogs();
   ::std::assert!(typed.contains_key("data_retention"), "data_retention must be a typed catalog: {:?}", typed.keys());
   for (domain, ledger) in &typed {
+    if TYPED_ONLY_DOMAINS.contains(&domain.as_str()) {
+      continue;
+    }
     let published = toml_catalog(domain);
     ::std::assert_eq!(ledger["domain"]["name"].as_str(), ::std::option::Option::Some(domain.as_str()), "{domain}: the typed domain name must be the module's own name");
     ::std::assert_eq!(
@@ -403,4 +412,100 @@ fn the_legal_hold_control_keeps_its_approved_words() {
   ] {
     ::std::assert!(description.contains(clause), "the hold control's description lost the clause {clause:?}");
   }
+}
+
+/// Why: "Snapp only, no TOML anywhere" is a ruling about a FILE, so for a whole typed-only domain it is
+/// pinned on the files: no `catalog/<domain>.catalog.toml` may exist, and the typed catalog must. Without
+/// the first half, a TOML copy of `presence` would quietly become a second source of truth that nothing
+/// compares (the key-by-key parity test skips typed-only domains on purpose).
+#[test]
+fn a_typed_only_domain_has_no_published_catalog() {
+  let typed = typed_catalogs();
+  for domain in TYPED_ONLY_DOMAINS {
+    ::std::assert!(typed.contains_key(*domain), "{domain} is declared typed-only but the framework bundle has no such catalog");
+    let toml_path = common::repo_root().join("catalog").join(::std::format!("{domain}.catalog.toml"));
+    ::std::assert!(!toml_path.exists(), "{} exists, but {domain} is ruled Snapp-only", toml_path.display());
+  }
+}
+
+/// The five approved presence controls and their deontic kind (Scott, 2026-12-29; proposed r14n chain 315).
+const PRESENCE_CONTROLS: &[(&str, &str)] = &[
+  ("same_vault_audience_only", "obligation"),
+  ("no_location_in_presence", "prohibition"),
+  ("presence_in_memory_only", "obligation"),
+  ("member_can_appear_offline", "permit"),
+  ("agent_presence_labeled", "obligation"),
+];
+
+/// Why: the five keys and their kinds are exactly what was approved, no more and no fewer, and no
+/// description names a duration, a place or a party. A sixth key slipping in is a new term nobody approved;
+/// a kind changed from `prohibition` to `obligation` would let a pack REQUIRE what the catalog forbids.
+#[test]
+fn the_presence_domain_is_exactly_the_five_approved_controls() {
+  let presence = &typed_catalogs()["presence"];
+  ::std::assert_eq!(presence["domain"]["name"].as_str(), ::std::option::Option::Some("presence"));
+  let table = presence["control"].as_object().expect("presence has no control table");
+  let mut keys: ::std::vec::Vec<&str> = table.keys().map(|k| k.as_str()).collect();
+  keys.sort();
+  let mut expected: ::std::vec::Vec<&str> = PRESENCE_CONTROLS.iter().map(|(k, _)| *k).collect();
+  expected.sort();
+  ::std::assert_eq!(keys, expected, "the presence domain must hold exactly the five approved controls");
+  for (key, kind) in PRESENCE_CONTROLS {
+    ::std::assert_eq!(table[*key]["kind"].as_str(), ::std::option::Option::Some(*kind), "presence.{key} must be a {kind}");
+    ::std::assert!(table[*key]["title"].as_str().is_some_and(|t| !t.is_empty()), "presence.{key} has no title");
+    ::std::assert!(table[*key]["description"].as_str().is_some_and(|t| !t.is_empty()), "presence.{key} has no description");
+  }
+}
+
+fn pack_controls(pack: &::serde_json::Value, field: &str) -> ::std::vec::Vec<::std::string::String> {
+  pack[field]["controls"]
+    .as_array()
+    .unwrap_or_else(|| ::std::panic!("the pack has no `{field}.controls` array"))
+    .iter()
+    .map(|v| v.as_str().unwrap_or_default().to_string())
+    .collect()
+}
+
+/// Why: a catalog changes no decision; a pack does. The floor of `presence` binds only through these two
+/// baseline packs, so the invariants that make a floor safe are pinned on the emitted bytes: every named
+/// control is declared by the typed presence catalog (no typed pack is checked against a catalog anywhere
+/// else for a typed-only domain), the prohibition appears ONLY under `prohibited` and is never required
+/// (a pack that requires and forbids one control is unsatisfiable), `minimal` has a NON-EMPTY floor (an
+/// empty one fails closed to the caller's whole universe and discards the pack), and the prohibition holds
+/// under both postures.
+#[test]
+fn the_presence_packs_bind_the_floor_and_the_prohibition_and_name_only_declared_controls() {
+  let packs = snapp_packs();
+  let declared: ::std::collections::BTreeSet<&str> = PRESENCE_CONTROLS.iter().map(|(k, _)| *k).collect();
+  let prohibitions: ::std::collections::BTreeSet<&str> =
+    PRESENCE_CONTROLS.iter().filter(|(_, kind)| *kind == "prohibition").map(|(k, _)| *k).collect();
+  for (name, posture) in [("PRESENCE_AGGRESSIVE", "aggressive"), ("PRESENCE_MINIMAL", "minimal")] {
+    let pack = &packs[name];
+    ::std::assert!(pack.is_object(), "{name} is not in the baselines bundle");
+    ::std::assert_eq!(pack["meta"]["strictness"].as_str(), ::std::option::Option::Some(posture), "{name}: wrong posture");
+    let floor = pack_controls(pack, "legally_required");
+    let prohibited = pack_controls(pack, "prohibited");
+    ::std::assert!(!floor.is_empty(), "{name}: an empty floor fails closed and discards the pack");
+    ::std::assert!(!prohibited.is_empty(), "{name}: the prohibition must hold under every posture");
+    for key in floor.iter().chain(prohibited.iter()) {
+      ::std::assert!(declared.contains(key.as_str()), "{name} names {key}, which the presence catalog does not declare");
+    }
+    for key in &floor {
+      ::std::assert!(!prohibitions.contains(key.as_str()), "{name} REQUIRES the prohibition {key}");
+      ::std::assert!(!prohibited.contains(key), "{name} both requires and forbids {key}");
+    }
+    for key in &prohibited {
+      ::std::assert!(prohibitions.contains(key.as_str()), "{name}: `prohibited` lists {key}, which is not a prohibition");
+    }
+  }
+  ::std::assert_eq!(
+    pack_controls(&packs["PRESENCE_MINIMAL"], "legally_required"),
+    ["same_vault_audience_only", "presence_in_memory_only"],
+    "the minimal floor is the audience and the memory-only rule, in authored order"
+  );
+  ::std::assert_eq!(
+    packs["PRESENCE_MINIMAL"]["meta"]["legal_review"]["status"].as_str(),
+    ::std::option::Option::Some("requires_signoff"),
+    "a baseline never claims a review no process produced: the counsel gate must withhold it"
+  );
 }

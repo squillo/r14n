@@ -12,6 +12,34 @@ History banner in the spec for normative changes), rather than forking a version
 
 ## [0.1.0-draft]
 
+### Added (revision 2026-12-29 — the `presence` domain: five controls and two baseline packs, typed Snapp only)
+
+- **A new domain, `presence`**, for member presence across one organisation's devices: who may see a
+  member's status, kind and last-seen, and what it may carry. Five controls, proposed by the OS presence
+  lane (r14n chain 315, 2026-12-11) and approved by Scott on 2026-12-29 exactly as proposed:
+  `same_vault_audience_only` (obligation), `no_location_in_presence` (**prohibition**),
+  `presence_in_memory_only` (obligation), `member_can_appear_offline` (permit) and
+  `agent_presence_labeled` (obligation). No key encodes a duration, a place or a party; who shares a vault
+  and how long a record lives in memory are the enforcing layer's configuration. Additive.
+- **Typed Snapp only, with NO published TOML**, as a whole domain (`catalogs/presence.n`, reachable in the
+  bundle at `catalogs.presence.ledger.presence`). `catalog/presence.catalog.toml` does not exist, so the
+  resolver's vocabulary reader and `r14n validate` do not see the domain until RFC issue 7 settles where
+  the catalog lives. `resolver/tests/snapp_toml_parity.rs` names it in `TYPED_ONLY_DOMAINS`: the key-by-key
+  comparison skips it and a test pins that the TOML stays absent.
+- **Two baseline packs bind the floor**, `PRESENCE_AGGRESSIVE` and `PRESENCE_MINIMAL`, in the baselines
+  Snapp. Aggressive requires the four non-prohibition controls; minimal's floor is
+  `same_vault_audience_only` and `presence_in_memory_only`, a CANDIDATE (the pack is `requires_signoff`
+  with counsel TBD, so the counsel gate withholds it until cleared and the caller falls back to the
+  aggressive universe). Both list `no_location_in_presence` under `prohibited`, so it holds under every
+  posture. No `subject` table: the OS names its own subjects, and an absent one fails closed to the
+  caller's whole universe. A catalog alone changes no decision; these packs are what makes the floor bind.
+- **Tests.** `snapp_toml_parity` pins the five keys and kinds and the pack invariants (the prohibition only
+  under `prohibited`, a non-empty minimal floor disjoint from it, every named key declared).
+  `catalog_integrity`'s "every key in an emitted bundle is declared by some catalog" now counts typed
+  catalogs as declaring, which it had to, or a pack naming a Snapp-only key read as undeclared.
+- **Not claimed.** Nothing here states that any jurisdiction permits or forbids showing a member's
+  presence or last-seen, and nothing says a configuration is compliant. NOT LEGAL ADVICE.
+
 ### Added (revision 2026-12-28 — the first typed Control Catalog, and `data_retention.legal_hold_honored`)
 
 - **A new control, `legal_hold_honored`** in the `data_retention` catalog (obligation). Records an

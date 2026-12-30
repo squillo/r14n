@@ -162,9 +162,11 @@ fn the_emitted_shape_needs_no_rename_and_no_wrapping() {
       "{name} emitted the PLURAL `subjects` again — the published schema spells it `subject`, \
        and a consumer would have to rename it back"
     );
+    // `subject` is OPTIONAL (ruled; the schema agrees, and a pack with no subject table fails closed to
+    // the caller's whole universe under `as_configured`). When it IS present it must be the keyed map.
     ::std::assert!(
-      pack["subject"].is_object(),
-      "{name}: `subject` must be a keyed map of control lists, as the schema specifies"
+      pack.get("subject").is_none_or(|subject| subject.is_object()),
+      "{name}: `subject`, when present, must be a keyed map of control lists, as the schema specifies"
     );
     ::std::assert!(
       pack["legally_required"]["controls"].is_array(),
